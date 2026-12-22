@@ -136,7 +136,7 @@ class ApplicationItem(models.Model):
     )
     position = models.PositiveIntegerField("Номер позиции")
     customer_name = models.CharField("Наименование в заявке", max_length=500)
-    quantity = models.DecimalField("Количество", max_digits=12, decimal_places=2, default=1)
+    quantity = models.PositiveIntegerField("Количество", default=1)
     unit = models.CharField("Единица измерения", max_length=20, default="шт")
 
     class Meta:

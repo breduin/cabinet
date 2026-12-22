@@ -47,6 +47,8 @@ class State:
     invoice_button: InvoiceButton
     total_note: str
     items_note: str
+    # Статус оплаты определяется этапом обработки; None — оплата ещё не показывается.
+    payment_status: str | None = None
     editable_items: bool = False
     # Варианты плашки для ситуаций, когда состояние оплаты/подбора меняет сообщение.
     banner_if_paid: Banner | None = None
@@ -55,6 +57,10 @@ class State:
     @property
     def label(self) -> str:
         return ProcessingStatus(self.code).label
+
+    @property
+    def show_payment(self) -> bool:
+        return self.payment_status is not None
 
 
 # Машина состояний заявки: порядок этапов и все связанные с ними тексты и элементы.
@@ -141,6 +147,7 @@ STATES: list[State] = [
         items_note=(
             "Вы можете изменить количество или удалить позицию — итог и счёт пересчитаются автоматически."
         ),
+        payment_status=PaymentStatus.UNPAID,
         editable_items=True,
     ),
     State(
@@ -165,6 +172,7 @@ STATES: list[State] = [
         invoice_button=InvoiceButton("Скачать PDF", "download"),
         total_note="Счёт сформирован и ожидает оплаты.",
         items_note="Состав заявки зафиксирован и не может быть изменён.",
+        payment_status=PaymentStatus.AWAITING_CONFIRMATION,
     ),
     State(
         code=ProcessingStatus.ASSEMBLING,
@@ -188,6 +196,7 @@ STATES: list[State] = [
         invoice_button=InvoiceButton("Скачать PDF", "download"),
         total_note="Счёт сформирован и оплачен.",
         items_note="Напротив каждой позиции указано, собрана она уже или сколько дней ещё ожидается.",
+        payment_status=PaymentStatus.PAID,
     ),
     State(
         code=ProcessingStatus.READY_FOR_SHIPPING,
@@ -211,6 +220,7 @@ STATES: list[State] = [
         invoice_button=InvoiceButton("Скачать PDF", "download"),
         total_note="Счёт сформирован и оплачен.",
         items_note="Все позиции собраны и готовы к отгрузке.",
+        payment_status=PaymentStatus.PAID,
     ),
     State(
         code=ProcessingStatus.SHIPPED,
@@ -228,6 +238,7 @@ STATES: list[State] = [
         invoice_button=InvoiceButton("Получить документы", "noop"),
         total_note="Счёт сформирован и оплачен.",
         items_note="Все позиции отгружены.",
+        payment_status=PaymentStatus.PAID,
     ),
 ]
 
@@ -454,18 +465,14 @@ def build_application_context(
     application: Application,
     *,
     status: str | None = None,
-    payment_status: str | None = None,
 ) -> dict:
     """Контекст страницы заявки с учётом демо-переключения статусов."""
     effective_status = status or application.status
     if effective_status not in ProcessingStatus.values:
         effective_status = application.status
 
-    effective_payment = payment_status or application.payment_status
-    if effective_payment not in PaymentStatus.values:
-        effective_payment = application.payment_status
-
     state = get_state(effective_status)
+    effective_payment = state.payment_status
     item_views = build_item_views(application, effective_status)
 
     evaluated_count = sum(1 for item in item_views if item.show_prices)
@@ -485,24 +492,14 @@ def build_application_context(
         items_summary = f"{len(item_views)} позиций · все подобраны"
 
     steps = build_steps(effective_status)
-    # Для каждой ссылки демо-переключателя сохраняем второй параметр.
     status_links = [
         {
             "code": code,
             "label": label,
             "is_active": code == effective_status,
-            "url": f"?status={code}&payment={effective_payment}",
+            "url": f"?status={code}",
         }
         for code, label in ProcessingStatus.choices
-    ]
-    payment_links = [
-        {
-            "code": code,
-            "label": label,
-            "is_active": code == effective_payment,
-            "url": f"?status={effective_status}&payment={code}",
-        }
-        for code, label in PaymentStatus.choices
     ]
 
     invoice = getattr(application, "invoice", None)
@@ -524,13 +521,14 @@ def build_application_context(
         "status": effective_status,
         "status_label": state.label,
         "status_info": state,
-        "payment_status": effective_payment,
-        "payment_label": PaymentStatus(effective_payment).label,
+        "show_payment": state.show_payment,
+        "payment_status": effective_payment or "",
+        "payment_label": PaymentStatus(effective_payment).label if effective_payment else "",
         "steps": steps,
         "action": build_buyer_action(
             application,
             effective_status,
-            effective_payment,
+            effective_payment or PaymentStatus.UNPAID,
             pending_count=pending_count,
             ship_date=ship_date,
         ),
@@ -540,8 +538,5 @@ def build_application_context(
             "mode": state.invoice_button.mode,
         },
         "status_links": status_links,
-        "payment_links": payment_links,
-        "is_demo_override": (
-            effective_status != application.status or effective_payment != application.payment_status
-        ),
+        "is_demo_override": effective_status != application.status,
     }

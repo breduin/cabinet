@@ -23,7 +23,7 @@ class ApplicationTotalTests(TestCase):
             application=self.application,
             position=position,
             customer_name=name,
-            quantity=Decimal(str(quantity)),
+            quantity=int(quantity),
             unit=unit,
         )
         if price is not None:

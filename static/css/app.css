@@ -415,6 +415,8 @@ body {
 
 .items-table {
   font-size: 0.88rem;
+  width: 100%;
+  table-layout: fixed;
 }
 
 .items-table thead th {
@@ -435,9 +437,24 @@ body {
 }
 
 .items-table__num {
-  width: 36px;
+  width: 34px;
   color: var(--ozon-muted);
   font-weight: 600;
+}
+
+.items-table__qty {
+  width: 122px;
+  padding-left: 0.25rem !important;
+  padding-right: 0.25rem !important;
+  white-space: nowrap;
+}
+
+.items-table__price {
+  width: 84px;
+}
+
+.items-table__sum {
+  width: 96px;
 }
 
 .items-table__names {
@@ -448,7 +465,6 @@ body {
 .items-table__ship {
   font-size: 0.8rem;
   color: var(--ozon-muted);
-  min-width: 110px;
 }
 
 .item-customer {
@@ -841,10 +857,10 @@ body {
 }
 
 .qty-input {
-  width: 4.6rem;
+  width: 3.6rem;
   border: 1px solid var(--ozon-border);
   border-radius: 8px;
-  padding: 0.25rem 0.4rem;
+  padding: 0.25rem 0.35rem;
   font-weight: 600;
   font-size: 0.86rem;
   text-align: right;
@@ -862,21 +878,11 @@ body {
   color: var(--ozon-muted);
 }
 
-.qty-save {
-  border: none;
-  border-radius: 8px;
-  background: var(--ozon-blue-soft);
-  color: var(--ozon-blue);
-  font-weight: 700;
-  width: 1.6rem;
-  height: 1.6rem;
-  line-height: 1;
-  padding: 0;
-}
-
-.qty-save:hover {
-  background: var(--ozon-blue);
-  color: #fff;
+.items-table__actions {
+  width: 86px;
+  padding-left: 0.25rem !important;
+  padding-right: 0.25rem !important;
+  white-space: nowrap;
 }
 
 .btn-item-delete {
@@ -886,7 +892,8 @@ body {
   color: #c0392b;
   font-size: 0.76rem;
   font-weight: 600;
-  padding: 0.25rem 0.65rem;
+  padding: 0.25rem 0.5rem;
+  white-space: nowrap;
 }
 
 .btn-item-delete:hover {

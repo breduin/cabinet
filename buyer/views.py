@@ -11,10 +11,24 @@ from django.views.decorators.http import require_POST
 from buyer.models import Application, ApplicationItem, Invoice
 from buyer.presentation import build_application_context
 from buyer.services.invoice_pdf import render_invoice_pdf
+from buyer.templatetags.formatting import rub
+
+MAX_QUANTITY = 999_999
 
 
 def _application_queryset():
     return Application.objects.select_related("customer", "invoice").prefetch_related("items__offer")
+
+
+def _is_ajax(request) -> bool:
+    return request.headers.get("X-Requested-With") == "XMLHttpRequest"
+
+
+def _json_error(message: str, *, quantity: int | None = None):
+    payload = {"ok": False, "error": message}
+    if quantity is not None:
+        payload["quantity"] = quantity
+    return JsonResponse(payload, status=400)
 
 
 def application_detail(request, pk=None):
@@ -27,11 +41,7 @@ def application_detail(request, pk=None):
     else:
         application = get_object_or_404(queryset, pk=pk)
 
-    context = build_application_context(
-        application,
-        status=request.GET.get("status"),
-        payment_status=request.GET.get("payment"),
-    )
+    context = build_application_context(application, status=request.GET.get("status"))
     context["seller"] = settings.SELLER
     return render(request, "buyer/application_detail.html", context)
 
@@ -54,25 +64,21 @@ def invoice_pdf(request, pk):
     return response
 
 
-def _post_demo_params(request, application):
-    """Эффективные статус и оплата из POST (демо-переключатель сохраняется при правках)."""
+def _post_status(request, application) -> str:
+    """Эффективный статус из POST (демо-переключатель сохраняется при правках)."""
     status = request.POST.get("status") or application.status
     if status not in Application.ProcessingStatus.values:
         status = application.status
-    payment = request.POST.get("payment") or application.payment_status
-    if payment not in Application.PaymentStatus.values:
-        payment = application.payment_status
-    return status, payment
+    return status
 
 
 def _items_are_editable(status: str) -> bool:
     return status == Application.ProcessingStatus.INVOICED
 
 
-def _redirect_back(application, status: str, payment: str):
+def _redirect_back(application, status: str):
     url = reverse("buyer:application-detail", args=[application.pk])
-    query = urlencode({"status": status, "payment": payment})
-    return redirect(f"{url}?{query}")
+    return redirect(f"{url}?{urlencode({'status': status})}")
 
 
 def _sync_invoice_total(application: Application) -> None:
@@ -82,37 +88,70 @@ def _sync_invoice_total(application: Application) -> None:
         invoice.save(update_fields=["total"])
 
 
+def _parse_quantity(raw_value: str) -> int | None:
+    raw = (raw_value or "").strip().replace(",", ".")
+    if not raw:
+        return None
+    try:
+        value = Decimal(raw)
+    except InvalidOperation:
+        return None
+    if value != value.to_integral_value():
+        return None
+    quantity = int(value)
+    if quantity <= 0 or quantity > MAX_QUANTITY:
+        return None
+    return quantity
+
+
 @require_POST
 def item_update_quantity(request, pk, item_id):
     """Меняет количество позиции — доступно только на этапе «Подбор завершён»."""
     application = get_object_or_404(Application, pk=pk)
-    status, payment = _post_demo_params(request, application)
-    if not _items_are_editable(status):
-        return HttpResponseBadRequest("Изменять состав можно только на этапе «Подбор завершён»")
+    status = _post_status(request, application)
+    ajax = _is_ajax(request)
 
     item = get_object_or_404(ApplicationItem, pk=item_id, application=application)
-    raw_quantity = (request.POST.get("quantity") or "").replace(",", ".").strip()
-    try:
-        quantity = Decimal(raw_quantity)
-    except InvalidOperation:
-        quantity = None
+    if not _items_are_editable(status):
+        error = "Изменять состав можно только на этапе «Подбор завершён»"
+        if ajax:
+            return _json_error(error, quantity=item.quantity)
+        return HttpResponseBadRequest(error)
 
-    if quantity is None or quantity <= 0 or quantity > Decimal("9999999999.99"):
-        messages.error(request, "Укажите корректное количество больше нуля")
-        return _redirect_back(application, status, payment)
+    quantity = _parse_quantity(request.POST.get("quantity", ""))
+    if quantity is None:
+        error = "Количество должно быть целым числом больше нуля"
+        if ajax:
+            return _json_error(error, quantity=item.quantity)
+        messages.error(request, error)
+        return _redirect_back(application, status)
 
-    item.quantity = quantity.quantize(Decimal("0.01"))
+    item.quantity = quantity
     item.save(update_fields=["quantity"])
     _sync_invoice_total(application)
-    messages.success(request, f"Количество по позиции № {item.position} обновлено")
-    return _redirect_back(application, status, payment)
+    message = f"Количество по позиции № {item.position} обновлено"
+
+    if ajax:
+        return JsonResponse(
+            {
+                "ok": True,
+                "item_id": item.pk,
+                "quantity": item.quantity,
+                "subtotal": rub(item.subtotal),
+                "total": rub(application.estimated_total),
+                "message": message,
+            }
+        )
+
+    messages.success(request, message)
+    return _redirect_back(application, status)
 
 
 @require_POST
 def item_delete(request, pk, item_id):
     """Удаляет позицию заявки — доступно только на этапе «Подбор завершён»."""
     application = get_object_or_404(Application, pk=pk)
-    status, payment = _post_demo_params(request, application)
+    status = _post_status(request, application)
     if not _items_are_editable(status):
         return HttpResponseBadRequest("Изменять состав можно только на этапе «Подбор завершён»")
 
@@ -130,7 +169,7 @@ def item_delete(request, pk, item_id):
 
     _sync_invoice_total(application)
     messages.success(request, f"Позиция № {position} удалена из заявки")
-    return _redirect_back(application, status, payment)
+    return _redirect_back(application, status)
 
 
 def healthz(request):

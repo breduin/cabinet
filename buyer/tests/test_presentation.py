@@ -268,3 +268,24 @@ class ContextStateTests(TestCase):
         context = build_application_context(self.application, status="shipped")
         self.assertEqual(context["invoice_button"]["label"], "Получить документы")
         self.assertEqual(context["invoice_button"]["mode"], "noop")
+
+    def test_received_and_matching_hide_payment(self):
+        for status in ("received", "matching"):
+            with self.subTest(status=status):
+                context = build_application_context(self.application, status=status)
+                self.assertFalse(context["show_payment"])
+                self.assertEqual(context["payment_status"], "")
+
+    def test_payment_status_follows_processing_stage(self):
+        expected = {
+            "invoiced": Application.PaymentStatus.UNPAID,
+            "awaiting_payment": Application.PaymentStatus.AWAITING_CONFIRMATION,
+            "assembling": Application.PaymentStatus.PAID,
+            "ready_for_shipping": Application.PaymentStatus.PAID,
+            "shipped": Application.PaymentStatus.PAID,
+        }
+        for status, payment in expected.items():
+            with self.subTest(status=status):
+                context = build_application_context(self.application, status=status)
+                self.assertTrue(context["show_payment"])
+                self.assertEqual(context["payment_status"], payment)

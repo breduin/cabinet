@@ -43,7 +43,10 @@ class ApplicationPageTests(TestCase):
         self.assertNotContains(response, "Подбираем товар")
         self.assertContains(response, 'data-testid="qty-input"', count=20)  # таблица + карточки
         self.assertContains(response, 'data-testid="delete-item"', count=20)
+        self.assertNotContains(response, "qty-save")
         self.assertContains(response, "Сформировать и скачать счёт")
+        self.assertContains(response, 'step="1"')
+        self.assertContains(response, 'data-testid="payment-badge">Не оплачено')
 
     def test_invoiced_invoice_button_is_active_download_link(self):
         response = self.client.get("/", {"status": "invoiced"})
@@ -58,8 +61,10 @@ class ApplicationPageTests(TestCase):
         self.assertNotContains(response, "131 786 ₽")
         self.assertNotContains(response, "invoice-meta")
         self.assertNotContains(response, 'data-testid="qty-input"')
+        self.assertNotContains(response, 'data-testid="payment-badge"')
         self.assertFalse(response.context["show_total"])
         self.assertFalse(response.context["show_invoice"])
+        self.assertFalse(response.context["show_payment"])
 
     def test_received_invoice_button_is_disabled(self):
         response = self.client.get("/", {"status": "received"})
@@ -75,6 +80,8 @@ class ApplicationPageTests(TestCase):
         self.assertEqual(response.context["evaluated_count"], 9)
         self.assertEqual(response.context["pending_count"], 1)
         self.assertEqual(response.context["invoice_button"]["mode"], "disabled")
+        self.assertNotContains(response, 'data-testid="payment-badge"')
+        self.assertFalse(response.context["show_payment"])
 
     def test_matching_editing_is_disabled(self):
         response = self.client.get("/", {"status": "matching"})
@@ -87,6 +94,7 @@ class ApplicationPageTests(TestCase):
         self.assertContains(response, "Скачать PDF")
         self.assertNotContains(response, 'data-testid="qty-input"')
         self.assertNotContains(response, 'data-testid="delete-item"')
+        self.assertContains(response, 'data-testid="payment-badge">Ожидает подтверждения')
 
     def test_assembling_shows_collected_and_waiting_items(self):
         response = self.client.get("/", {"status": "assembling"})
@@ -95,6 +103,7 @@ class ApplicationPageTests(TestCase):
         self.assertContains(response, "Скачать PDF")
         self.assertContains(response, "№ СЧ-1042")
         self.assertNotContains(response, 'data-testid="qty-input"')
+        self.assertContains(response, 'data-testid="payment-badge">Оплачено')
 
     def test_ready_for_shipping_mentions_tomorrow_date(self):
         response = self.client.get("/", {"status": "ready_for_shipping"})
@@ -109,6 +118,7 @@ class ApplicationPageTests(TestCase):
         self.assertContains(response, "Получить документы")
         self.assertContains(response, 'data-testid="get-documents"')
         self.assertNotContains(response, 'data-testid="download-invoice"')
+        self.assertTrue(all(item.badge == "Отгружено" for item in response.context["items"]))
 
     def test_demo_status_override_changes_timeline(self):
         response = self.client.get("/", {"status": "awaiting_payment"})
@@ -121,18 +131,35 @@ class ApplicationPageTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["status"], self.application.status)
 
-    def test_demo_payment_override(self):
-        response = self.client.get("/", {"payment": "paid"})
-        self.assertEqual(response.context["payment_status"], "paid")
-        self.assertContains(response, "Оплачено")
-        # На этапе «Подбор завершён» плашка всё равно просит подтвердить выбор и счёт.
-        self.assertTrue(response.context["action"].required)
+    def test_demo_panel_has_no_payment_control(self):
+        response = self.client.get("/")
+        self.assertNotContains(response, "data-demo-payment")
 
-    def test_awaiting_payment_asks_to_pay_with_any_payment_badge(self):
-        response = self.client.get("/", {"status": "awaiting_payment", "payment": "paid"})
+    def test_payment_override_param_is_ignored(self):
+        response = self.client.get("/", {"status": "invoiced", "payment": "paid"})
+        self.assertEqual(response.context["payment_status"], "unpaid")
+        self.assertContains(response, "Не оплачено")
+
+    def test_payment_status_derived_from_stage(self):
+        expected = {
+            "invoiced": ("unpaid", "Не оплачено"),
+            "awaiting_payment": ("awaiting_confirmation", "Ожидает подтверждения"),
+            "assembling": ("paid", "Оплачено"),
+            "ready_for_shipping": ("paid", "Оплачено"),
+            "shipped": ("paid", "Оплачено"),
+        }
+        for status, (code, label) in expected.items():
+            with self.subTest(status=status):
+                response = self.client.get("/", {"status": status})
+                self.assertEqual(response.context["payment_status"], code)
+                self.assertContains(response, f'data-testid="payment-badge">{label}')
+
+    def test_awaiting_payment_asks_to_pay(self):
+        response = self.client.get("/", {"status": "awaiting_payment"})
         action = response.context["action"]
         self.assertTrue(action.required)
         self.assertIn("оплатите", action.title.lower())
+        self.assertNotIn("не требуется", action.title.lower())
         self.assertContains(response, "Ожидает оплаты")
 
     def test_buyer_action_required_when_invoice_unpaid(self):
@@ -176,34 +203,70 @@ class ItemEditingTests(TestCase):
         url = reverse("buyer:item-quantity", args=[self.application.pk, item.pk])
         response = self.client.post(
             url,
-            {"quantity": "10", "status": "invoiced", "payment": "unpaid"},
+            {"quantity": "10", "status": "invoiced"},
         )
         self.assertEqual(response.status_code, 302)
         item.refresh_from_db()
-        self.assertEqual(item.quantity, Decimal("10.00"))
+        self.assertEqual(item.quantity, 10)
 
         invoice = Invoice.objects.get(application=self.application)
         # 131 786 − 13 000 + 3 250 = 122 036
         self.assertEqual(invoice.total, Decimal("122036.00"))
 
-    def test_update_quantity_rejects_invalid_value(self):
+    def test_ajax_quantity_update_returns_recalculated_totals(self):
+        item = self._item(1)
+        url = reverse("buyer:item-quantity", args=[self.application.pk, item.pk])
+        response = self.client.post(
+            url,
+            {"quantity": "10", "status": "invoiced"},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["item_id"], item.pk)
+        self.assertEqual(data["quantity"], 10)
+        self.assertEqual(data["subtotal"], "3 250 ₽")
+        self.assertEqual(data["total"], "122 036 ₽")
+
+        item.refresh_from_db()
+        self.assertEqual(item.quantity, 10)
+        invoice = Invoice.objects.get(application=self.application)
+        self.assertEqual(invoice.total, Decimal("122036.00"))
+
+    def test_update_quantity_rejects_negative_value(self):
         item = self._item(1)
         url = reverse("buyer:item-quantity", args=[self.application.pk, item.pk])
         response = self.client.post(url, {"quantity": "-5", "status": "invoiced"})
         self.assertEqual(response.status_code, 302)
         item.refresh_from_db()
-        self.assertEqual(item.quantity, Decimal("40.00"))
+        self.assertEqual(item.quantity, 40)
+
+    def test_ajax_quantity_update_rejects_fractional_value(self):
+        item = self._item(1)
+        url = reverse("buyer:item-quantity", args=[self.application.pk, item.pk])
+        response = self.client.post(
+            url,
+            {"quantity": "10.5", "status": "invoiced"},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 400)
+        data = response.json()
+        self.assertFalse(data["ok"])
+        self.assertEqual(data["quantity"], 40)
+        item.refresh_from_db()
+        self.assertEqual(item.quantity, 40)
 
     def test_update_quantity_forbidden_outside_invoiced_stage(self):
         item = self._item(1)
         url = reverse("buyer:item-quantity", args=[self.application.pk, item.pk])
         response = self.client.post(
             url,
-            {"quantity": "10", "status": "awaiting_payment", "payment": "paid"},
+            {"quantity": "10", "status": "awaiting_payment"},
         )
         self.assertEqual(response.status_code, 400)
         item.refresh_from_db()
-        self.assertEqual(item.quantity, Decimal("40.00"))
+        self.assertEqual(item.quantity, 40)
 
     def test_update_quantity_requires_post(self):
         item = self._item(1)
@@ -214,7 +277,7 @@ class ItemEditingTests(TestCase):
     def test_delete_item_renumbers_positions_and_updates_invoice(self):
         item = self._item(10)  # 2 × 6 250 = 12 500
         url = reverse("buyer:item-delete", args=[self.application.pk, item.pk])
-        response = self.client.post(url, {"status": "invoiced", "payment": "unpaid"})
+        response = self.client.post(url, {"status": "invoiced"})
         self.assertEqual(response.status_code, 302)
 
         self.assertEqual(self.application.items.count(), 9)

@@ -30,6 +30,7 @@ def test_received_stage_hides_prices_and_shows_application_badge(page):
     expect(page.get_by_test_id("buyer-action")).to_contain_text("Заявка получена")
     expect(page.get_by_test_id("total")).to_have_text("Формируется")
     expect(page.get_by_test_id("invoice-meta")).to_have_count(0)
+    expect(page.get_by_test_id("payment-badge")).to_have_count(0)
     expect(page.get_by_test_id("download-invoice")).to_be_disabled()
 
     statuses = page.locator("[data-item-row] [data-item-status]")
@@ -45,6 +46,7 @@ def test_matching_stage_shows_pending_item_and_forming_note(page):
 
     expect(page.get_by_test_id("status-pill")).to_have_text("Подбор товаров")
     expect(page.get_by_test_id("buyer-action")).to_contain_text("Идёт подбор товаров")
+    expect(page.get_by_test_id("payment-badge")).to_have_count(0)
     pending = page.locator("[data-item-row][data-position='10']")
     expect(pending).to_contain_text("Подбираем товар")
     expect(pending).to_contain_text("уточняется")
@@ -53,29 +55,34 @@ def test_matching_stage_shows_pending_item_and_forming_note(page):
     expect(page.get_by_test_id("download-invoice")).to_be_disabled()
 
 
-def test_invoiced_stage_allows_quantity_edit(page):
+def test_invoiced_stage_saves_quantity_via_ajax(page):
     page.goto(f"{BASE_URL}/?status=invoiced")
 
     row = page.locator("[data-item-row][data-position='1']")
     qty_input = row.get_by_test_id("qty-input")
-    expect(qty_input).to_have_value("40.00")
+    expect(qty_input).to_have_value("40")
     expect(qty_input).to_be_visible()
+    expect(qty_input).to_have_attribute("step", "1")
+    expect(row.locator(".qty-save")).to_have_count(0)
 
+    url_before = page.url
     try:
         qty_input.fill("10")
-        row.locator(".qty-save").click()
-        page.wait_for_url(re.compile(r"/applications/\d+/"))
+        qty_input.press("Tab")
+
         expect(page.get_by_test_id("total")).to_contain_text("122 036 ₽")
         expect(
             page.locator("[data-item-row][data-position='1']").get_by_test_id("qty-input")
-        ).to_have_value("10.00")
+        ).to_have_value("10")
+        expect(
+            page.locator("[data-item-row][data-position='1'] [data-item-subtotal]")
+        ).to_contain_text("3 250 ₽")
         expect(page.get_by_test_id("messages")).to_contain_text("обновлено")
+        assert page.url == url_before
     finally:
-        page.goto(f"{BASE_URL}/?status=invoiced")
         restore_row = page.locator("[data-item-row][data-position='1']")
         restore_row.get_by_test_id("qty-input").fill("40")
-        restore_row.locator(".qty-save").click()
-        page.wait_for_url(re.compile(r"/applications/\d+/"))
+        restore_row.get_by_test_id("qty-input").press("Tab")
         expect(page.get_by_test_id("total")).to_contain_text("131 786 ₽")
 
 
@@ -145,8 +152,28 @@ def test_demo_status_switch_updates_timeline(page):
     expect(page.locator("[data-step='invoiced']")).to_have_attribute("data-state", "done")
 
 
-def test_demo_status_and_payment_via_url(page):
-    page.goto(f"{BASE_URL}/?status=ready_for_shipping&payment=paid")
+def test_demo_panel_has_no_payment_control(page):
+    page.goto(f"{BASE_URL}/")
+    expect(page.locator("[data-demo-payment]")).to_have_count(0)
+    expect(page.locator(".demo-panel")).not_to_contain_text("Оплата:")
+
+
+def test_payment_status_follows_processing_stage(page):
+    page.goto(f"{BASE_URL}/?status=invoiced")
+    expect(page.get_by_test_id("payment-badge")).to_have_text("Не оплачено")
+
+    page.goto(f"{BASE_URL}/?status=awaiting_payment")
+    expect(page.get_by_test_id("payment-badge")).to_have_text("Ожидает подтверждения")
+
+    page.goto(f"{BASE_URL}/?status=assembling")
+    expect(page.get_by_test_id("payment-badge")).to_have_text("Оплачено")
+
+    page.goto(f"{BASE_URL}/?status=shipped")
+    expect(page.get_by_test_id("payment-badge")).to_have_text("Оплачено")
+
+
+def test_ready_for_shipping_is_paid_and_mentions_tomorrow(page):
+    page.goto(f"{BASE_URL}/?status=ready_for_shipping")
 
     expect(page.locator("[data-active-status]")).to_have_attribute(
         "data-active-status", "ready_for_shipping"
@@ -156,23 +183,21 @@ def test_demo_status_and_payment_via_url(page):
     expect(page.get_by_test_id("buyer-action")).to_contain_text("Товары будут отгружены")
 
 
-def test_payment_received_banner_only_for_ready_for_shipping(page):
-    page.goto(f"{BASE_URL}/?status=invoiced&payment=paid")
-
-    expect(page.get_by_test_id("payment-badge")).to_have_text("Оплачено")
+def test_payment_received_banner_only_for_paid_stages(page):
+    page.goto(f"{BASE_URL}/?status=invoiced")
     expect(page.get_by_test_id("buyer-action")).not_to_contain_text("Оплата получена")
 
-    page.goto(f"{BASE_URL}/?status=matching&payment=paid")
+    page.goto(f"{BASE_URL}/?status=awaiting_payment")
     expect(page.get_by_test_id("buyer-action")).not_to_contain_text("Оплата получена")
 
-    page.goto(f"{BASE_URL}/?status=ready_for_shipping&payment=paid")
+    page.goto(f"{BASE_URL}/?status=ready_for_shipping")
     expect(page.get_by_test_id("buyer-action")).to_contain_text("Оплата получена")
 
 
-def test_awaiting_payment_asks_to_pay_even_with_paid_badge(page):
-    page.goto(f"{BASE_URL}/?status=awaiting_payment&payment=paid")
+def test_awaiting_payment_asks_to_pay(page):
+    page.goto(f"{BASE_URL}/?status=awaiting_payment")
 
-    expect(page.get_by_test_id("payment-badge")).to_have_text("Оплачено")
+    expect(page.get_by_test_id("payment-badge")).to_have_text("Ожидает подтверждения")
     expect(page.get_by_test_id("buyer-action")).to_contain_text("оплатите счёт")
     expect(page.get_by_test_id("buyer-action")).not_to_contain_text("не требуется")
 

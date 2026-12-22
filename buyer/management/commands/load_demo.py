@@ -99,7 +99,7 @@ class Command(BaseCommand):
                     application=application,
                     position=item_data["position"],
                     customer_name=item_data["customer_name"],
-                    quantity=Decimal(str(item_data["quantity"])),
+                    quantity=int(item_data["quantity"]),
                     unit=item_data["unit"],
                 )
                 offer_data = item_data.get("offer")
