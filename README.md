@@ -232,14 +232,35 @@ sudo ufw allow 80,443/tcp
    свой случайный `ADMIN_URL`, надёжный `DB_PASSWORD` (и `DB_USER`/`DB_NAME`, если меняете).
 3. `make up` — соберёт образ, поднимет `web` и PostgreSQL и дождётся healthcheck.
    Миграции, демо-данные и `collectstatic` применяются в `entrypoint.sh` автоматически.
-4. Поставьте reverse proxy (nginx или Caddy) с Let’s Encrypt, проксирующий на
-   `http://127.0.0.1:8000` (или `http://127.0.0.1:${APP_PORT}`). Пример для Caddy:
+4. Поставьте reverse proxy (nginx) с Let’s Encrypt, проксирующий на
+   `http://127.0.0.1:8000` (или `http://127.0.0.1:${APP_PORT}`).
+   `collectstatic` собирает хэшированные файлы в `staticfiles/` **внутри контейнера**;
+   в `docker-compose.yml` эта папка смонтирована на хост (`./staticfiles`), поэтому
+   nginx должен отдавать `/static/` именно из неё (а не из `static/`):
 
-   ```caddyfile
-   <домен> {
-       reverse_proxy 127.0.0.1:8000
+   ```nginx
+   server {
+       server_name <домен> www.<домен>;
+
+       location /static/ {
+           alias /opt/ot_subdomains/cabinet/staticfiles/;
+           expires 30d;
+           add_header Cache-Control "public, immutable";
+       }
+
+       location / {
+           proxy_pass http://127.0.0.1:8000;
+           proxy_set_header Host $host;
+           proxy_set_header X-Real-IP $remote_addr;
+           proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+           proxy_set_header X-Forwarded-Proto $scheme;
+           proxy_redirect off;
+       }
    }
    ```
+
+   Альтернатива: убрать `location /static/` из nginx — тогда статику отдаст встроенный
+   WhiteNoise из контейнера (медленнее, но проще).
 
 5. Проверьте: `make ps` — контейнеры `healthy`, `curl -f http://127.0.0.1:8000/healthz/` → `{"status": "ok"}`.
    `make restart` безопасен: миграции применяются идемпотентно, демо-данные не дублируются.

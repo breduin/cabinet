@@ -28,6 +28,9 @@ services:
     environment:
       DB_HOST: db
       DB_PORT: "5432"
+    volumes:
+      # Собранная collectstatic статика доступна на хосте (для nginx/Caddy).
+      - ./staticfiles:/app/staticfiles
     ports:
       - "${APP_PORT:-8000}:${APP_PORT:-8000}"
     depends_on:
