@@ -12,12 +12,12 @@ class InvoicePdfTests(TestCase):
         call_command("load_demo", verbosity=0)
         cls.application = Application.objects.get(number="ЗК-1042")
 
-    def test_invoice_context_excludes_pending_item(self):
+    def test_invoice_context_includes_all_matched_items(self):
         context = build_invoice_context(self.application)
-        self.assertEqual(context["evaluated_count"], 9)
+        self.assertEqual(context["evaluated_count"], 10)
         self.assertEqual(context["items_count"], 10)
-        self.assertEqual(len(context["pending_items"]), 1)
-        self.assertEqual(len(context["items"]), 9)
+        self.assertEqual(len(context["pending_items"]), 0)
+        self.assertEqual(len(context["items"]), 10)
 
     def test_render_invoice_pdf_returns_pdf_bytes(self):
         pdf = render_invoice_pdf(self.application)

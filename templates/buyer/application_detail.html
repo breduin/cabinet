@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load formatting %}
+{% load formatting l10n %}
 
 {% block title %}Заявка {{ application.number }} — Кабинет покупателя{% endblock %}
 
@@ -47,13 +47,21 @@
   </div>
 </section>
 
+{% if messages %}
+  <div class="messages mb-3" data-testid="messages">
+    {% for message in messages %}
+      <div class="alert alert-{{ message.tags }} py-2 px-3 mb-2" role="alert">{{ message }}</div>
+    {% endfor %}
+  </div>
+{% endif %}
+
 <div class="action-banner action-banner--{{ action.tone }}" role="status" data-testid="buyer-action">
   <div class="action-banner__icon" aria-hidden="true">{% if action.required %}!{% else %}i{% endif %}</div>
   <div class="action-banner__body">
     <div class="action-banner__title">{{ action.title }}</div>
     <div class="action-banner__text">{{ action.text }}</div>
-    {% if action.required and invoice %}
-      <a class="btn btn-ozon btn-sm mt-2" href="{% url 'buyer:application-invoice' application.pk %}" data-testid="download-invoice-inline">Скачать счёт PDF</a>
+    {% if action.required and invoice and invoice_button.mode == "download" %}
+      <a class="btn btn-ozon btn-sm mt-2" href="{% url 'buyer:application-invoice' application.pk %}" data-testid="download-invoice-inline">{{ invoice_button.label }}</a>
     {% endif %}
   </div>
 </div>
@@ -83,7 +91,7 @@
       <div class="card-body">
         <div class="d-flex justify-content-between align-items-baseline flex-wrap gap-2 mb-3">
           <h2 id="items-heading" class="section-title mb-0">Состав заявки</h2>
-          <span class="items-count">{{ items_count }} позиций · {{ evaluated_count }} подобрано{% if pending_count %} · {{ pending_count }} в подборе{% endif %}</span>
+          <span class="items-count">{{ items_summary }}</span>
         </div>
 
         <div class="d-none d-lg-block">
@@ -97,31 +105,56 @@
                   <th scope="col" class="text-end text-nowrap">Цена</th>
                   <th scope="col" class="text-end text-nowrap">Сумма</th>
                   <th scope="col">Отгрузка</th>
+                  {% if is_editable %}<th scope="col" class="text-end">Действия</th>{% endif %}
                 </tr>
               </thead>
               <tbody>
                 {% for item in items %}
-                  <tr data-item-row data-position="{{ item.position }}">
+                  <tr data-item-row data-position="{{ item.position }}" data-item-id="{{ item.item_id }}">
                     <td class="items-table__num">{{ item.position }}</td>
                     <td class="items-table__names">
                       <div class="item-customer">{{ item.customer_name }}</div>
-                      {% if item.offer %}
+                      {% if item.badge %}
+                        <div class="item-status-line">
+                          <span class="badge-soft badge-soft--{{ item.badge_tone }}" data-item-status>{{ item.badge }}</span>
+                          {% if item.note %}<span class="item-status-note">{{ item.note }}</span>{% endif %}
+                        </div>
+                      {% endif %}
+                      {% if item.show_offer %}
                         <div class="item-offer">
                           <span class="item-offer__tag">Предложение</span>
                           <span>{{ item.offer.product_name }}</span>
                         </div>
                         <div class="item-meta">{{ item.offer.supplier_name }}{% if item.offer.sku %} · арт. {{ item.offer.sku }}{% endif %}</div>
-                      {% else %}
-                        <div class="item-pending">
-                          <span class="badge-soft badge-soft--amber">Подбираем товар</span>
-                          <span class="item-pending__text">Поставщик ещё не выбран — цена появится после подбора</span>
-                        </div>
                       {% endif %}
                     </td>
-                    <td class="text-nowrap">{{ item.quantity|qty }} {{ item.unit }}</td>
-                    <td class="text-nowrap text-end">{% if item.offer %}{{ item.offer.unit_price|rub }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
-                    <td class="text-nowrap text-end fw-semibold">{% if item.offer %}{{ item.subtotal|rub }}{% else %}<span class="text-muted fw-normal">уточняется</span>{% endif %}</td>
-                    <td class="items-table__ship">{% if item.offer %}{{ item.offer.shipment_term|default:"—" }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
+                    <td class="text-nowrap">
+                      {% if is_editable %}
+                        <form method="post" action="{% url 'buyer:item-quantity' application.pk item.item_id %}" class="qty-form" x-data>
+                          {% csrf_token %}
+                          <input type="hidden" name="status" value="{{ status }}">
+                          <input type="hidden" name="payment" value="{{ payment_status }}">
+                          <input type="number" class="qty-input" name="quantity" value="{{ item.quantity|unlocalize }}" min="0.01" step="0.01" aria-label="Количество позиции {{ item.position }}" data-testid="qty-input" @change="$el.form.requestSubmit()">
+                          <span class="qty-unit">{{ item.unit }}</span>
+                          <button type="submit" class="qty-save" title="Сохранить количество" aria-label="Сохранить количество">✓</button>
+                        </form>
+                      {% else %}
+                        {{ item.quantity|qty }} {{ item.unit }}
+                      {% endif %}
+                    </td>
+                    <td class="text-nowrap text-end">{% if item.show_prices %}{{ item.unit_price|rub }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
+                    <td class="text-nowrap text-end fw-semibold">{% if item.show_prices %}{{ item.subtotal|rub }}{% else %}<span class="text-muted fw-normal">{{ item.empty_sum_label }}</span>{% endif %}</td>
+                    <td class="items-table__ship">{% if item.show_offer %}{{ item.shipment_term|default:"—" }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
+                    {% if is_editable %}
+                      <td class="text-end">
+                        <form method="post" action="{% url 'buyer:item-delete' application.pk item.item_id %}" class="d-inline">
+                          {% csrf_token %}
+                          <input type="hidden" name="status" value="{{ status }}">
+                          <input type="hidden" name="payment" value="{{ payment_status }}">
+                          <button type="submit" class="btn-item-delete" title="Удалить позицию" data-testid="delete-item">Удалить</button>
+                        </form>
+                      </td>
+                    {% endif %}
                   </tr>
                 {% endfor %}
               </tbody>
@@ -131,41 +164,59 @@
 
         <div class="d-lg-none item-cards">
           {% for item in items %}
-            <article class="item-card" data-item-card data-position="{{ item.position }}">
+            <article class="item-card" data-item-card data-position="{{ item.position }}" data-item-id="{{ item.item_id }}">
               <div class="item-card__head">
                 <span class="item-card__num">{{ item.position }}</span>
                 <div class="item-card__title">{{ item.customer_name }}</div>
               </div>
-              {% if item.offer %}
+              {% if item.badge %}
+                <div class="item-status-line">
+                  <span class="badge-soft badge-soft--{{ item.badge_tone }}" data-item-status>{{ item.badge }}</span>
+                  {% if item.note %}<span class="item-status-note">{{ item.note }}</span>{% endif %}
+                </div>
+              {% endif %}
+              {% if item.show_offer %}
                 <div class="item-card__offer">
                   <span class="item-offer__tag">Предложение</span>
                   <div>{{ item.offer.product_name }}</div>
                   <div class="item-meta">{{ item.offer.supplier_name }}{% if item.offer.sku %} · арт. {{ item.offer.sku }}{% endif %}</div>
                 </div>
-                <dl class="item-card__grid">
-                  <div><dt>Количество</dt><dd>{{ item.quantity|qty }} {{ item.unit }}</dd></div>
-                  <div><dt>Цена</dt><dd>{{ item.offer.unit_price|rub }}</dd></div>
-                  <div><dt>Сумма</dt><dd class="fw-semibold">{{ item.subtotal|rub }}</dd></div>
-                  <div><dt>Отгрузка</dt><dd>{{ item.offer.shipment_term|default:"—" }}</dd></div>
-                </dl>
-              {% else %}
-                <div class="item-pending item-pending--card">
-                  <span class="badge-soft badge-soft--amber">Подбираем товар</span>
-                  <p class="item-pending__text mb-0">Поставщик ещё не выбран — цена появится после подбора, сумма по позиции уточняется.</p>
+              {% endif %}
+              <dl class="item-card__grid">
+                <div>
+                  <dt>Количество</dt>
+                  <dd>
+                    {% if is_editable %}
+                      <form method="post" action="{% url 'buyer:item-quantity' application.pk item.item_id %}" class="qty-form" x-data>
+                        {% csrf_token %}
+                        <input type="hidden" name="status" value="{{ status }}">
+                        <input type="hidden" name="payment" value="{{ payment_status }}">
+                        <input type="number" class="qty-input" name="quantity" value="{{ item.quantity|unlocalize }}" min="0.01" step="0.01" aria-label="Количество позиции {{ item.position }}" data-testid="qty-input" @change="$el.form.requestSubmit()">
+                        <span class="qty-unit">{{ item.unit }}</span>
+                        <button type="submit" class="qty-save" title="Сохранить количество" aria-label="Сохранить количество">✓</button>
+                      </form>
+                    {% else %}
+                      {{ item.quantity|qty }} {{ item.unit }}
+                    {% endif %}
+                  </dd>
                 </div>
-                <dl class="item-card__grid">
-                  <div><dt>Количество</dt><dd>{{ item.quantity|qty }} {{ item.unit }}</dd></div>
-                  <div><dt>Сумма</dt><dd>уточняется</dd></div>
-                </dl>
+                <div><dt>Цена</dt><dd>{% if item.show_prices %}{{ item.unit_price|rub }}{% else %}—{% endif %}</dd></div>
+                <div><dt>Сумма</dt><dd class="fw-semibold">{% if item.show_prices %}{{ item.subtotal|rub }}{% else %}{{ item.empty_sum_label }}{% endif %}</dd></div>
+                {% if item.show_offer %}<div><dt>Отгрузка</dt><dd>{{ item.shipment_term|default:"—" }}</dd></div>{% endif %}
+              </dl>
+              {% if is_editable %}
+                <form method="post" action="{% url 'buyer:item-delete' application.pk item.item_id %}" class="item-card__delete">
+                  {% csrf_token %}
+                  <input type="hidden" name="status" value="{{ status }}">
+                  <input type="hidden" name="payment" value="{{ payment_status }}">
+                  <button type="submit" class="btn-item-delete" title="Удалить позицию" data-testid="delete-item">Удалить позицию</button>
+                </form>
               {% endif %}
             </article>
           {% endfor %}
         </div>
 
-        <div class="items-note mt-3">
-          <strong>Как формируется итог.</strong> В итог входят только позиции с подобранным товаром — сейчас это {{ evaluated_count }} из {{ items_count }}.
-          {% if pending_count %}Последняя позиция ещё в подборе: её цена появится после выбора поставщика, поэтому итог может измениться.{% endif %}
-        </div>
+        <div class="items-note mt-3">{{ items_note }}</div>
       </div>
     </section>
   </div>
@@ -175,11 +226,15 @@
       <section class="card ozon-card total-card mb-3" aria-labelledby="total-heading">
         <div class="card-body">
           <h2 id="total-heading" class="section-title">Итог и счёт</h2>
-          <div class="total-amount" data-testid="total">{{ total|rub }}</div>
-          <div class="total-caption">Предварительный итог по {{ evaluated_count }} из {{ items_count }} позиций{% if pending_count %} · одна позиция ещё подбирается{% endif %}</div>
+          {% if show_total %}
+            <div class="total-amount" data-testid="total">{{ total|rub }}</div>
+          {% else %}
+            <div class="total-amount total-amount--pending" data-testid="total">Формируется</div>
+          {% endif %}
+          <div class="total-caption">{{ status_info.total_note }}</div>
 
-          {% if invoice %}
-            <div class="invoice-meta">
+          {% if show_invoice and invoice %}
+            <div class="invoice-meta" data-testid="invoice-meta">
               <div><span>Счёт</span><strong>№ {{ invoice.number }}</strong></div>
               <div><span>Дата счёта</span><strong>{{ invoice.issued_at|date:"d.m.Y" }}</strong></div>
             </div>
@@ -190,14 +245,12 @@
             <span class="badge-soft {% if payment_status == 'paid' %}badge-soft--green{% elif payment_status == 'awaiting_confirmation' %}badge-soft--amber{% else %}badge-soft--gray{% endif %}" data-testid="payment-badge">{{ payment_label }}</span>
           </div>
 
-          {% if invoice %}
-            <a class="btn btn-ozon w-100 mt-3" href="{% url 'buyer:application-invoice' application.pk %}" data-testid="download-invoice">Скачать счёт PDF</a>
-          {% else %}
-            <div class="total-note">Счёт появится после подбора всех позиций.</div>
-          {% endif %}
-
-          {% if pending_count %}
-            <div class="total-hint">Итог может измениться: после подбора последней позиции сумма будет пересчитана.</div>
+          {% if invoice_button.mode == "download" and invoice %}
+            <a class="btn btn-ozon w-100 mt-3" href="{% url 'buyer:application-invoice' application.pk %}" data-testid="download-invoice">{{ invoice_button.label }}</a>
+          {% elif invoice_button.mode == "disabled" %}
+            <button type="button" class="btn btn-ozon w-100 mt-3" disabled data-testid="download-invoice">{{ invoice_button.label }}</button>
+          {% elif invoice_button.mode == "noop" %}
+            <button type="button" class="btn btn-ozon w-100 mt-3" data-testid="get-documents" title="Демо-режим: документы будут доступны позже">{{ invoice_button.label }}</button>
           {% endif %}
         </div>
       </section>

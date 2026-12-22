@@ -10,15 +10,124 @@ def test_application_page_shows_key_data(page):
 
     expect(page).to_have_title(re.compile("Заявка ЗК-1042"))
     expect(page.get_by_test_id("application-number")).to_have_text("Заявка ЗК-1042")
+    expect(page.get_by_test_id("status-pill")).to_have_text("Подбор завершён")
     expect(page.get_by_test_id("total")).to_contain_text("131 786 ₽")
-    expect(page.get_by_test_id("download-invoice")).to_be_visible()
+    expect(page.get_by_test_id("download-invoice")).to_have_text("Сформировать и скачать счёт")
     expect(page.get_by_test_id("payment-badge")).to_have_text("Не оплачено")
+    expect(page.get_by_test_id("invoice-meta")).to_contain_text("СЧ-1042")
 
     expect(page.locator("[data-item-row]")).to_have_count(10)
-    pending_row = page.locator("[data-item-row][data-position='10']")
-    expect(pending_row).to_contain_text("Подбираем товар")
-    expect(pending_row).to_contain_text("уточняется")
-    expect(pending_row).to_contain_text("Стеллаж металлический 4 полки")
+    tenth = page.locator("[data-item-row][data-position='10']")
+    expect(tenth).to_contain_text("Стеллаж металлический 4 полки")
+    expect(tenth).to_contain_text("Предложение")
+    expect(tenth).to_contain_text("6 250 ₽")
+
+
+def test_received_stage_hides_prices_and_shows_application_badge(page):
+    page.goto(f"{BASE_URL}/?status=received")
+
+    expect(page.get_by_test_id("status-pill")).to_have_text("Заявка получена")
+    expect(page.get_by_test_id("buyer-action")).to_contain_text("Заявка получена")
+    expect(page.get_by_test_id("total")).to_have_text("Формируется")
+    expect(page.get_by_test_id("invoice-meta")).to_have_count(0)
+    expect(page.get_by_test_id("download-invoice")).to_be_disabled()
+
+    statuses = page.locator("[data-item-row] [data-item-status]")
+    expect(statuses).to_have_count(10)
+    assert set(statuses.all_inner_texts()) == {"Заявка"}
+    expect(page.locator("[data-item-row][data-position='10']")).to_contain_text(
+        "После выбора поставщика"
+    )
+
+
+def test_matching_stage_shows_pending_item_and_forming_note(page):
+    page.goto(f"{BASE_URL}/?status=matching")
+
+    expect(page.get_by_test_id("status-pill")).to_have_text("Подбор товаров")
+    expect(page.get_by_test_id("buyer-action")).to_contain_text("Идёт подбор товаров")
+    pending = page.locator("[data-item-row][data-position='10']")
+    expect(pending).to_contain_text("Подбираем товар")
+    expect(pending).to_contain_text("уточняется")
+    expect(page.locator(".total-card")).to_contain_text("Цена и счёт формируются")
+    expect(page.get_by_test_id("invoice-meta")).to_have_count(0)
+    expect(page.get_by_test_id("download-invoice")).to_be_disabled()
+
+
+def test_invoiced_stage_allows_quantity_edit(page):
+    page.goto(f"{BASE_URL}/?status=invoiced")
+
+    row = page.locator("[data-item-row][data-position='1']")
+    qty_input = row.get_by_test_id("qty-input")
+    expect(qty_input).to_have_value("40.00")
+    expect(qty_input).to_be_visible()
+
+    try:
+        qty_input.fill("10")
+        row.locator(".qty-save").click()
+        page.wait_for_url(re.compile(r"/applications/\d+/"))
+        expect(page.get_by_test_id("total")).to_contain_text("122 036 ₽")
+        expect(
+            page.locator("[data-item-row][data-position='1']").get_by_test_id("qty-input")
+        ).to_have_value("10.00")
+        expect(page.get_by_test_id("messages")).to_contain_text("обновлено")
+    finally:
+        page.goto(f"{BASE_URL}/?status=invoiced")
+        restore_row = page.locator("[data-item-row][data-position='1']")
+        restore_row.get_by_test_id("qty-input").fill("40")
+        restore_row.locator(".qty-save").click()
+        page.wait_for_url(re.compile(r"/applications/\d+/"))
+        expect(page.get_by_test_id("total")).to_contain_text("131 786 ₽")
+
+
+def test_awaiting_payment_has_no_editing_controls(page):
+    page.goto(f"{BASE_URL}/?status=awaiting_payment")
+
+    expect(page.get_by_test_id("status-pill")).to_have_text("Ожидает оплаты")
+    expect(page.get_by_test_id("download-invoice")).to_have_text("Скачать PDF")
+    expect(page.get_by_test_id("invoice-meta")).to_be_visible()
+    expect(page.get_by_test_id("total")).to_contain_text("131 786 ₽")
+    expect(page.locator("[data-item-row] [data-testid='qty-input']")).to_have_count(0)
+    expect(page.locator("[data-item-row] [data-testid='delete-item']")).to_have_count(0)
+
+
+def test_assembling_stage_shows_item_readiness(page):
+    page.goto(f"{BASE_URL}/?status=assembling")
+
+    expect(page.get_by_test_id("status-pill")).to_have_text("Собирается")
+    expect(page.get_by_test_id("buyer-action")).to_contain_text("Заказ собирается")
+    statuses = page.locator("[data-item-row] [data-item-status]")
+    expect(statuses).to_have_count(10)
+    texts = statuses.all_inner_texts()
+    assert "Собрано" in texts
+    assert any(text.startswith("Ожидается в течение") for text in texts)
+    expect(page.get_by_test_id("download-invoice")).to_have_text("Скачать PDF")
+    expect(page.get_by_test_id("invoice-meta")).to_be_visible()
+
+
+def test_ready_for_shipping_shows_tomorrow_ship_date(page):
+    page.goto(f"{BASE_URL}/?status=ready_for_shipping")
+
+    expect(page.get_by_test_id("status-pill")).to_have_text("Готово к отгрузке")
+    action = page.get_by_test_id("buyer-action")
+    expect(action).to_contain_text("Товары будут отгружены")
+    expect(action).to_contain_text(re.compile(r"\d{2}\.\d{2}\.\d{4}"))
+    statuses = page.locator("[data-item-row] [data-item-status]")
+    expect(statuses).to_have_count(10)
+    assert set(statuses.all_inner_texts()) == {"Готово к отгрузке"}
+    expect(page.get_by_test_id("download-invoice")).to_have_text("Скачать PDF")
+
+
+def test_shipped_stage_shows_shipped_status_and_documents_button(page):
+    page.goto(f"{BASE_URL}/?status=shipped")
+
+    expect(page.get_by_test_id("status-pill")).to_have_text("Отгружено")
+    expect(page.get_by_test_id("buyer-action")).to_contain_text("Отгружено")
+    statuses = page.locator("[data-item-row] [data-item-status]")
+    expect(statuses).to_have_count(10)
+    assert set(statuses.all_inner_texts()) == {"Отгружено"}
+    expect(page.get_by_test_id("get-documents")).to_have_text("Получить документы")
+    expect(page.get_by_test_id("download-invoice")).to_have_count(0)
+    expect(page.get_by_test_id("invoice-meta")).to_be_visible()
 
 
 def test_demo_status_switch_updates_timeline(page):
@@ -44,6 +153,7 @@ def test_demo_status_and_payment_via_url(page):
     )
     expect(page.get_by_test_id("payment-badge")).to_have_text("Оплачено")
     expect(page.get_by_test_id("buyer-action")).to_contain_text("Оплата получена")
+    expect(page.get_by_test_id("buyer-action")).to_contain_text("Товары будут отгружены")
 
 
 def test_payment_received_banner_only_for_ready_for_shipping(page):

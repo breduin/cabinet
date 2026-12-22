@@ -787,3 +787,108 @@ body {
   border-radius: var(--ozon-radius);
   padding: 2rem;
 }
+
+/* ---------- Статусы этапов, бейджи позиций и редактирование ---------- */
+.status-pill--assembling {
+  background: var(--ozon-blue-soft);
+  color: var(--ozon-blue);
+}
+
+.status-pill--shipped {
+  background: var(--ozon-green-soft);
+  color: var(--ozon-green);
+}
+
+.badge-soft--blue {
+  color: var(--ozon-blue);
+  background: var(--ozon-blue-soft);
+}
+
+.item-status-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.25rem 0 0.35rem;
+}
+
+.item-status-note {
+  font-size: 0.78rem;
+  color: var(--ozon-muted);
+}
+
+.item-card .item-status-line {
+  margin-top: 0;
+}
+
+.item-card__offer {
+  margin-bottom: 0.6rem;
+}
+
+.item-card__delete {
+  margin-top: 0.65rem;
+}
+
+.total-amount--pending {
+  font-size: 1.4rem;
+  color: var(--ozon-muted);
+}
+
+.qty-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.qty-input {
+  width: 4.6rem;
+  border: 1px solid var(--ozon-border);
+  border-radius: 8px;
+  padding: 0.25rem 0.4rem;
+  font-weight: 600;
+  font-size: 0.86rem;
+  text-align: right;
+  color: var(--ozon-ink);
+  background: #fff;
+}
+
+.qty-input:focus {
+  outline: 2px solid var(--ozon-blue);
+  outline-offset: 1px;
+}
+
+.qty-unit {
+  font-size: 0.78rem;
+  color: var(--ozon-muted);
+}
+
+.qty-save {
+  border: none;
+  border-radius: 8px;
+  background: var(--ozon-blue-soft);
+  color: var(--ozon-blue);
+  font-weight: 700;
+  width: 1.6rem;
+  height: 1.6rem;
+  line-height: 1;
+  padding: 0;
+}
+
+.qty-save:hover {
+  background: var(--ozon-blue);
+  color: #fff;
+}
+
+.btn-item-delete {
+  border: 1px solid #f2c7c7;
+  border-radius: 999px;
+  background: #fff;
+  color: #c0392b;
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 0.25rem 0.65rem;
+}
+
+.btn-item-delete:hover {
+  background: #fdecec;
+}

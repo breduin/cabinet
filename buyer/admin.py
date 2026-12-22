@@ -42,9 +42,18 @@ class CustomerAdmin(admin.ModelAdmin):
 
 @admin.register(SupplierOffer)
 class SupplierOfferAdmin(admin.ModelAdmin):
-    list_display = ("product_name", "supplier_name", "unit_price", "unit", "shipment_term", "item")
+    list_display = (
+        "product_name",
+        "supplier_name",
+        "unit_price",
+        "unit",
+        "shipment_term",
+        "is_ready",
+        "ready_days",
+        "item",
+    )
     search_fields = ("product_name", "supplier_name", "sku")
-    list_filter = ("supplier_name",)
+    list_filter = ("supplier_name", "is_ready")
 
 
 @admin.register(Invoice)

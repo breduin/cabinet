@@ -34,9 +34,11 @@ class Application(models.Model):
     class ProcessingStatus(models.TextChoices):
         RECEIVED = "received", "Заявка получена"
         MATCHING = "matching", "Подбор товаров"
-        INVOICED = "invoiced", "Счёт сформирован"
+        INVOICED = "invoiced", "Подбор завершён"
         AWAITING_PAYMENT = "awaiting_payment", "Ожидает оплаты"
+        ASSEMBLING = "assembling", "Собирается"
         READY_FOR_SHIPPING = "ready_for_shipping", "Готово к отгрузке"
+        SHIPPED = "shipped", "Отгружено"
 
     class PaymentStatus(models.TextChoices):
         UNPAID = "unpaid", "Не оплачено"
@@ -172,6 +174,16 @@ class SupplierOffer(models.Model):
     shipment_term = models.CharField("Срок отгрузки", max_length=100, blank=True)
     shipment_date = models.DateField("Дата отгрузки", null=True, blank=True)
     in_stock = models.BooleanField("В наличии", default=True)
+    is_ready = models.BooleanField(
+        "Предложение готово",
+        default=True,
+        help_text="False — позиция ещё подбирается и в подборе показывается как ожидающая",
+    )
+    ready_days = models.PositiveSmallIntegerField(
+        "Дней до готовности к сборке",
+        default=0,
+        help_text="0 — товар уже собран, N — ожидается в течение N дней",
+    )
 
     class Meta:
         verbose_name = "Предложение поставщика"

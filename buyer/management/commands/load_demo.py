@@ -118,6 +118,8 @@ class Command(BaseCommand):
                             else None
                         ),
                         in_stock=offer_data.get("in_stock", True),
+                        is_ready=offer_data.get("is_ready", True),
+                        ready_days=offer_data.get("ready_days", 0),
                     )
 
             invoice_data = application_data.get("invoice")

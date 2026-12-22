@@ -60,7 +60,8 @@
           "unit": "пачка",
           "shipment_term": "2–4 рабочих дня",
           "shipment_date": "2026-12-24",
-          "in_stock": true
+          "in_stock": true,
+          "ready_days": 0
         }
       },
       {
@@ -76,7 +77,8 @@
           "unit": "шт",
           "shipment_term": "3–5 рабочих дней",
           "shipment_date": "2026-12-25",
-          "in_stock": true
+          "in_stock": true,
+          "ready_days": 0
         }
       },
       {
@@ -88,11 +90,12 @@
           "supplier_name": "ООО «ОфисМебель»",
           "product_name": "Кресло офисное Metta Comfort, ткань, д/с серый",
           "sku": "MT-C300",
-          "unit_price": "8990.00",
+          "unit_price": "5865.00",
           "unit": "шт",
           "shipment_term": "5–7 рабочих дней",
           "shipment_date": "2026-12-29",
-          "in_stock": true
+          "in_stock": true,
+          "ready_days": 2
         }
       },
       {
@@ -108,7 +111,8 @@
           "unit": "шт",
           "shipment_term": "2–4 рабочих дня",
           "shipment_date": "2026-12-24",
-          "in_stock": true
+          "in_stock": true,
+          "ready_days": 0
         }
       },
       {
@@ -124,7 +128,8 @@
           "unit": "упаковка",
           "shipment_term": "2–4 рабочих дня",
           "shipment_date": "2026-12-24",
-          "in_stock": true
+          "in_stock": true,
+          "ready_days": 1
         }
       },
       {
@@ -140,7 +145,8 @@
           "unit": "шт",
           "shipment_term": "1–3 рабочих дня",
           "shipment_date": "2026-12-23",
-          "in_stock": true
+          "in_stock": true,
+          "ready_days": 0
         }
       },
       {
@@ -156,7 +162,8 @@
           "unit": "шт",
           "shipment_term": "3–5 рабочих дней",
           "shipment_date": "2026-12-25",
-          "in_stock": true
+          "in_stock": true,
+          "ready_days": 3
         }
       },
       {
@@ -172,7 +179,8 @@
           "unit": "упаковка",
           "shipment_term": "2–4 рабочих дня",
           "shipment_date": "2026-12-24",
-          "in_stock": true
+          "in_stock": true,
+          "ready_days": 1
         }
       },
       {
@@ -188,7 +196,8 @@
           "unit": "шт",
           "shipment_term": "2–4 рабочих дня",
           "shipment_date": "2026-12-24",
-          "in_stock": true
+          "in_stock": true,
+          "ready_days": 0
         }
       },
       {
@@ -196,7 +205,18 @@
         "customer_name": "Стеллаж металлический 4 полки, 1800×900×400 мм",
         "quantity": 2,
         "unit": "шт",
-        "offer": null
+        "offer": {
+          "supplier_name": "ООО «ОфисМебель»",
+          "product_name": "Стеллаж металлический 4 полки, 1800×900×400 мм, серый",
+          "sku": "OF-ST1800",
+          "unit_price": "6250.00",
+          "unit": "шт",
+          "shipment_term": "5–7 рабочих дней",
+          "shipment_date": "2026-12-29",
+          "in_stock": true,
+          "is_ready": false,
+          "ready_days": 2
+        }
       }
     ]
   }
