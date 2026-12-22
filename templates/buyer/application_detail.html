@@ -18,7 +18,12 @@
     <h1 class="page-title" data-testid="application-number">Заявка {{ application.number }}</h1>
     <div class="page-subtitle">Создана {{ application.created_at|date:"d.m.Y в H:i" }}{% if application.manager_name %} · Менеджер: {{ application.manager_name }}{% endif %}</div>
   </div>
-  <div class="status-pill status-pill--{{ status }}" data-testid="status-pill">{{ status_label }}</div>
+  <div class="page-head__statuses">
+    <div class="status-pill status-pill--{{ status }}" data-testid="status-pill">{{ status_label }}</div>
+    {% if show_payment %}
+      <span class="payment-pill payment-pill--{{ payment_status }}" data-testid="payment-pill">{{ payment_label }}</span>
+    {% endif %}
+  </div>
 </div>
 
 <section class="demo-panel" x-data="{ open: window.matchMedia('(min-width: 768px)').matches }" aria-label="Демо-режим">

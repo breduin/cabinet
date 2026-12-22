@@ -161,6 +161,39 @@ body {
   color: var(--ozon-amber);
 }
 
+.page-head__statuses {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.4rem;
+}
+
+.payment-pill {
+  font-size: 0.78rem;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 0.3rem 0.8rem;
+  white-space: nowrap;
+  background: var(--ozon-bg);
+  color: var(--ozon-muted);
+}
+
+.payment-pill--paid {
+  background: var(--ozon-green-soft);
+  color: var(--ozon-green);
+}
+
+.payment-pill--awaiting_confirmation {
+  background: var(--ozon-amber-soft);
+  color: var(--ozon-amber);
+}
+
+@media (max-width: 575.98px) {
+  .page-head__statuses {
+    align-items: flex-start;
+  }
+}
+
 /* ---------- Демо-панель ---------- */
 .demo-panel {
   background: #fff;

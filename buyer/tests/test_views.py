@@ -47,6 +47,7 @@ class ApplicationPageTests(TestCase):
         self.assertContains(response, "Сформировать и скачать счёт")
         self.assertContains(response, 'step="1"')
         self.assertContains(response, 'data-testid="payment-badge">Не оплачено')
+        self.assertContains(response, 'data-testid="payment-pill">Не оплачено')
 
     def test_invoiced_invoice_button_is_active_download_link(self):
         response = self.client.get("/", {"status": "invoiced"})
@@ -62,6 +63,7 @@ class ApplicationPageTests(TestCase):
         self.assertNotContains(response, "invoice-meta")
         self.assertNotContains(response, 'data-testid="qty-input"')
         self.assertNotContains(response, 'data-testid="payment-badge"')
+        self.assertNotContains(response, 'data-testid="payment-pill"')
         self.assertFalse(response.context["show_total"])
         self.assertFalse(response.context["show_invoice"])
         self.assertFalse(response.context["show_payment"])
@@ -81,6 +83,7 @@ class ApplicationPageTests(TestCase):
         self.assertEqual(response.context["pending_count"], 1)
         self.assertEqual(response.context["invoice_button"]["mode"], "disabled")
         self.assertNotContains(response, 'data-testid="payment-badge"')
+        self.assertNotContains(response, 'data-testid="payment-pill"')
         self.assertFalse(response.context["show_payment"])
 
     def test_matching_editing_is_disabled(self):
@@ -95,6 +98,7 @@ class ApplicationPageTests(TestCase):
         self.assertNotContains(response, 'data-testid="qty-input"')
         self.assertNotContains(response, 'data-testid="delete-item"')
         self.assertContains(response, 'data-testid="payment-badge">Ожидает подтверждения')
+        self.assertContains(response, 'data-testid="payment-pill">Ожидает подтверждения')
 
     def test_assembling_shows_collected_and_waiting_items(self):
         response = self.client.get("/", {"status": "assembling"})
@@ -104,6 +108,7 @@ class ApplicationPageTests(TestCase):
         self.assertContains(response, "№ СЧ-1042")
         self.assertNotContains(response, 'data-testid="qty-input"')
         self.assertContains(response, 'data-testid="payment-badge">Оплачено')
+        self.assertContains(response, 'data-testid="payment-pill">Оплачено')
 
     def test_ready_for_shipping_mentions_tomorrow_date(self):
         response = self.client.get("/", {"status": "ready_for_shipping"})
@@ -153,6 +158,14 @@ class ApplicationPageTests(TestCase):
                 response = self.client.get("/", {"status": status})
                 self.assertEqual(response.context["payment_status"], code)
                 self.assertContains(response, f'data-testid="payment-badge">{label}')
+                self.assertContains(response, f'data-testid="payment-pill">{label}')
+
+    def test_common_layout_has_favicon_and_test_prototype_pill(self):
+        response = self.client.get("/")
+        self.assertContains(response, 'rel="icon"')
+        self.assertContains(response, "favicon.svg")
+        self.assertContains(response, "Тестовый прототип")
+        self.assertNotContains(response, "Учебный прототип")
 
     def test_awaiting_payment_asks_to_pay(self):
         response = self.client.get("/", {"status": "awaiting_payment"})
