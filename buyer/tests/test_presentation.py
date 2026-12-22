@@ -49,7 +49,7 @@ class BuyerActionTests(TestCase):
         self.assertTrue(action.required)
         self.assertEqual(action.tone, "warning")
 
-    def test_paid_never_requires_action(self):
+    def test_paid_in_invoiced_status_does_not_require_action(self):
         action = build_buyer_action(
             self.application,
             Application.ProcessingStatus.INVOICED,
@@ -57,7 +57,35 @@ class BuyerActionTests(TestCase):
             pending_count=1,
         )
         self.assertFalse(action.required)
+        self.assertNotEqual(action.title, "Оплата получена")
+        self.assertEqual(action.tone, "info")
+
+    def test_ready_for_shipping_paid_shows_payment_received(self):
+        action = build_buyer_action(
+            self.application,
+            Application.ProcessingStatus.READY_FOR_SHIPPING,
+            Application.PaymentStatus.PAID,
+            pending_count=0,
+        )
+        self.assertFalse(action.required)
+        self.assertEqual(action.title, "Оплата получена")
         self.assertEqual(action.tone, "success")
+
+    def test_paid_in_early_statuses_does_not_show_payment_received_banner(self):
+        for status in (
+            Application.ProcessingStatus.RECEIVED,
+            Application.ProcessingStatus.MATCHING,
+            Application.ProcessingStatus.INVOICED,
+            Application.ProcessingStatus.AWAITING_PAYMENT,
+        ):
+            action = build_buyer_action(
+                self.application,
+                status,
+                Application.PaymentStatus.PAID,
+                pending_count=1,
+            )
+            self.assertFalse(action.required)
+            self.assertNotEqual(action.title, "Оплата получена")
 
     def test_ready_for_shipping_unpaid_is_informational(self):
         action = build_buyer_action(

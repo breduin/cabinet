@@ -97,15 +97,34 @@ def build_buyer_action(
     pending_count: int,
 ) -> BuyerAction:
     """Что требуется от покупателя в текущем состоянии."""
-    if payment_status == PaymentStatus.PAID:
+    paid = payment_status == PaymentStatus.PAID
+
+    if status == ProcessingStatus.READY_FOR_SHIPPING:
+        if paid:
+            return BuyerAction(
+                required=False,
+                title="Оплата получена",
+                text="Спасибо! Мы получили оплату и обрабатываем заказ дальше.",
+                tone="success",
+            )
         return BuyerAction(
             required=False,
-            title="Оплата получена",
-            text="Спасибо! Мы получили оплату и обрабатываем заказ дальше.",
+            title="Заказ готов к отгрузке",
+            text="Действий с вашей стороны не требуется — мы сообщим об отгрузке.",
             tone="success",
         )
 
     if status in (ProcessingStatus.INVOICED, ProcessingStatus.AWAITING_PAYMENT):
+        if paid:
+            return BuyerAction(
+                required=False,
+                title="Действий с вашей стороны не требуется",
+                text=(
+                    "Оплата по счёту отражена в карточке заявки. "
+                    "После подтверждения заказ перейдёт в «Готово к отгрузке»."
+                ),
+                tone="info",
+            )
         invoice = getattr(application, "invoice", None)
         invoice_part = f" № {invoice.number}" if invoice is not None else ""
         return BuyerAction(
@@ -128,14 +147,6 @@ def build_buyer_action(
                 "как только подбор завершится."
             ),
             tone="info",
-        )
-
-    if status == ProcessingStatus.READY_FOR_SHIPPING:
-        return BuyerAction(
-            required=False,
-            title="Заказ готов к отгрузке",
-            text="Действий с вашей стороны не требуется — мы сообщим об отгрузке.",
-            tone="success",
         )
 
     return BuyerAction(
