@@ -59,6 +59,14 @@ def test_payment_received_banner_only_for_ready_for_shipping(page):
     expect(page.get_by_test_id("buyer-action")).to_contain_text("Оплата получена")
 
 
+def test_awaiting_payment_asks_to_pay_even_with_paid_badge(page):
+    page.goto(f"{BASE_URL}/?status=awaiting_payment&payment=paid")
+
+    expect(page.get_by_test_id("payment-badge")).to_have_text("Оплачено")
+    expect(page.get_by_test_id("buyer-action")).to_contain_text("оплатите счёт")
+    expect(page.get_by_test_id("buyer-action")).not_to_contain_text("не требуется")
+
+
 def test_alpine_toggle_bank_details(page):
     page.goto(f"{BASE_URL}/")
     details = page.get_by_test_id("bank-details")

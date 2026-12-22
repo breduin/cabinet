@@ -55,7 +55,16 @@ class ApplicationPageTests(TestCase):
         response = self.client.get("/", {"payment": "paid"})
         self.assertEqual(response.context["payment_status"], "paid")
         self.assertContains(response, "Оплачено")
-        self.assertFalse(response.context["action"].required)
+        # Статус обработки «Счёт сформирован» всё равно требует оплаты,
+        # даже если в демо-режиме выставлен бейдж «Оплачено».
+        self.assertTrue(response.context["action"].required)
+
+    def test_awaiting_payment_asks_to_pay_with_any_payment_badge(self):
+        response = self.client.get("/", {"status": "awaiting_payment", "payment": "paid"})
+        action = response.context["action"]
+        self.assertTrue(action.required)
+        self.assertIn("оплатите", action.title.lower())
+        self.assertContains(response, "Ожидает оплаты")
 
     def test_buyer_action_required_when_invoice_is_unpaid(self):
         response = self.client.get("/")

@@ -1,7 +1,27 @@
 from django.test import TestCase
 
 from buyer.models import Application, Customer
-from buyer.presentation import build_buyer_action, build_steps
+from buyer.presentation import STATES, build_buyer_action, build_steps, get_state
+
+
+class StatesRegistryTests(TestCase):
+    def test_states_cover_every_processing_status_in_order(self):
+        self.assertEqual(
+            [state.code for state in STATES],
+            list(Application.ProcessingStatus.values),
+        )
+
+    def test_every_state_has_texts_and_banner(self):
+        for state in STATES:
+            with self.subTest(state=state.code):
+                self.assertTrue(state.short)
+                self.assertTrue(state.summary)
+                self.assertTrue(state.next_step)
+                self.assertTrue(state.banner.title)
+                self.assertTrue(state.banner.text)
+
+    def test_unknown_status_uses_first_state(self):
+        self.assertEqual(get_state("unknown").code, Application.ProcessingStatus.RECEIVED)
 
 
 class StepsTests(TestCase):
@@ -49,16 +69,38 @@ class BuyerActionTests(TestCase):
         self.assertTrue(action.required)
         self.assertEqual(action.tone, "warning")
 
-    def test_paid_in_invoiced_status_does_not_require_action(self):
-        action = build_buyer_action(
-            self.application,
-            Application.ProcessingStatus.INVOICED,
+    def test_invoiced_always_requires_payment_action(self):
+        for payment_status in (
+            Application.PaymentStatus.UNPAID,
+            Application.PaymentStatus.AWAITING_CONFIRMATION,
             Application.PaymentStatus.PAID,
-            pending_count=1,
-        )
-        self.assertFalse(action.required)
-        self.assertNotEqual(action.title, "Оплата получена")
-        self.assertEqual(action.tone, "info")
+        ):
+            action = build_buyer_action(
+                self.application,
+                Application.ProcessingStatus.INVOICED,
+                payment_status,
+                pending_count=1,
+            )
+            self.assertTrue(action.required)
+            self.assertIn("оплатите", action.title.lower())
+            self.assertEqual(action.tone, "warning")
+
+    def test_awaiting_payment_always_requires_payment_action(self):
+        for payment_status in (
+            Application.PaymentStatus.UNPAID,
+            Application.PaymentStatus.AWAITING_CONFIRMATION,
+            Application.PaymentStatus.PAID,
+        ):
+            action = build_buyer_action(
+                self.application,
+                Application.ProcessingStatus.AWAITING_PAYMENT,
+                payment_status,
+                pending_count=0,
+            )
+            self.assertTrue(action.required)
+            self.assertIn("оплатите", action.title.lower())
+            self.assertNotIn("не требуется", action.title.lower())
+            self.assertEqual(action.tone, "warning")
 
     def test_ready_for_shipping_paid_shows_payment_received(self):
         action = build_buyer_action(
@@ -84,7 +126,6 @@ class BuyerActionTests(TestCase):
                 Application.PaymentStatus.PAID,
                 pending_count=1,
             )
-            self.assertFalse(action.required)
             self.assertNotEqual(action.title, "Оплата получена")
 
     def test_ready_for_shipping_unpaid_is_informational(self):

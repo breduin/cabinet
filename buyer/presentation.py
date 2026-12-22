@@ -10,49 +10,135 @@ from buyer.models import Application, SupplierOffer
 ProcessingStatus = Application.ProcessingStatus
 PaymentStatus = Application.PaymentStatus
 
-STATUS_SEQUENCE = [
-    ProcessingStatus.RECEIVED,
-    ProcessingStatus.MATCHING,
-    ProcessingStatus.INVOICED,
-    ProcessingStatus.AWAITING_PAYMENT,
-    ProcessingStatus.READY_FOR_SHIPPING,
-]
 
-STATUS_INFO: dict[str, dict[str, str]] = {
-    ProcessingStatus.RECEIVED: {
-        "short": "Заявка поступила и зарегистрирована.",
-        "summary": "Мы получили вашу заявку и передали её менеджеру. Скоро начнём подбирать товары у поставщиков.",
-        "next_step": "Дальше: менеджер проверит состав заявки и приступит к подбору товаров.",
-    },
-    ProcessingStatus.MATCHING: {
-        "short": "Подбираем товары у поставщиков.",
-        "summary": (
+@dataclass(frozen=True)
+class Banner:
+    """Плашка над заявкой: что происходит и требуется ли действие покупателя."""
+
+    required: bool
+    title: str
+    text: str
+    tone: str = "info"  # info | warning | success
+    cta: str = ""
+
+
+@dataclass(frozen=True)
+class State:
+    """Этап обработки заявки — единый источник правды для ленты, текстов и плашки."""
+
+    code: str
+    short: str
+    summary: str
+    next_step: str
+    banner: Banner
+    # Варианты плашки для ситуаций, когда состояние оплаты/подбора меняет сообщение.
+    banner_if_paid: Banner | None = None
+    banner_if_pending: Banner | None = None
+
+    @property
+    def label(self) -> str:
+        return ProcessingStatus(self.code).label
+
+
+# Машина состояний заявки: порядок этапов и все связанные с ними тексты.
+STATES: list[State] = [
+    State(
+        code=ProcessingStatus.RECEIVED,
+        short="Заявка поступила и зарегистрирована.",
+        summary=(
+            "Мы получили вашу заявку и передали её менеджеру. "
+            "Скоро начнём подбирать товары у поставщиков."
+        ),
+        next_step="Дальше: менеджер проверит состав заявки и приступит к подбору товаров.",
+        banner=Banner(
+            required=False,
+            title="Действий с вашей стороны не требуется",
+            text="Мы обрабатываем заявку и сообщим, когда потребуется ваше участие.",
+            tone="info",
+        ),
+    ),
+    State(
+        code=ProcessingStatus.MATCHING,
+        short="Подбираем товары у поставщиков.",
+        summary=(
             "Идёт подбор товаров у поставщиков: проверяем наличие, цены и сроки отгрузки. "
             "Когда предложение будет готово, мы сформируем счёт."
         ),
-        "next_step": "Дальше: после подбора всех позиций вы получите счёт на оплату.",
-    },
-    ProcessingStatus.INVOICED: {
-        "short": "Счёт сформирован и готов к оплате.",
-        "summary": (
+        next_step="Дальше: после подбора всех позиций вы получите счёт на оплату.",
+        banner=Banner(
+            required=False,
+            title="Действий с вашей стороны не требуется",
+            text="Мы обрабатываем заявку и сообщим, когда потребуется ваше участие.",
+            tone="info",
+        ),
+        banner_if_pending=Banner(
+            required=False,
+            title="Действий с вашей стороны не требуется",
+            text=(
+                "Одна из позиций ещё подбирается у поставщиков. Мы сформируем счёт, "
+                "как только подбор завершится."
+            ),
+            tone="info",
+        ),
+    ),
+    State(
+        code=ProcessingStatus.INVOICED,
+        short="Счёт сформирован и готов к оплате.",
+        summary=(
             "Товары подобраны, счёт сформирован. Проверьте состав заявки и скачайте PDF-счёт — "
             "после оплаты заказ поступит на отгрузку."
         ),
-        "next_step": "Дальше: оплатите счёт — мы подтвердим поступление средств и передадим заказ на отгрузку.",
-    },
-    ProcessingStatus.AWAITING_PAYMENT: {
-        "short": "Счёт выставлен и ожидает оплаты.",
-        "summary": (
+        next_step="Дальше: оплатите счёт — мы подтвердим поступление средств и передадим заказ на отгрузку.",
+        banner=Banner(
+            required=True,
+            title="Требуется действие: проверьте и оплатите счёт",
+            text=(
+                "Счёт{invoice_part} сформирован. Проверьте состав заявки и скачайте счёт PDF, "
+                "затем оплатите его по реквизитам."
+            ),
+            tone="warning",
+            cta="Скачать счёт PDF",
+        ),
+    ),
+    State(
+        code=ProcessingStatus.AWAITING_PAYMENT,
+        short="Счёт выставлен и ожидает оплаты.",
+        summary=(
             "Счёт сформирован и ожидает оплаты. После поступления средств заказ будет передан на отгрузку."
         ),
-        "next_step": "Дальше: подтвердим оплату и сообщим сроки отгрузки.",
-    },
-    ProcessingStatus.READY_FOR_SHIPPING: {
-        "short": "Оплата получена, заказ готов к отгрузке.",
-        "summary": "Оплата получена. Заказ передан на склад и готовится к отгрузке по указанным срокам.",
-        "next_step": "Дальше: отгрузим заказ и пришлём трек-номер / документы отгрузки.",
-    },
-}
+        next_step="Дальше: подтвердим оплату и сообщим сроки отгрузки.",
+        banner=Banner(
+            required=True,
+            title="Требуется действие: оплатите счёт",
+            text=(
+                "Счёт{invoice_part} ожидает оплаты. Скачайте счёт PDF и оплатите его по реквизитам — "
+                "после поступления средств заказ перейдёт в «Готово к отгрузке»."
+            ),
+            tone="warning",
+            cta="Скачать счёт PDF",
+        ),
+    ),
+    State(
+        code=ProcessingStatus.READY_FOR_SHIPPING,
+        short="Оплата получена, заказ готов к отгрузке.",
+        summary="Оплата получена. Заказ передан на склад и готовится к отгрузке по указанным срокам.",
+        next_step="Дальше: отгрузим заказ и пришлём трек-номер / документы отгрузки.",
+        banner=Banner(
+            required=False,
+            title="Заказ готов к отгрузке",
+            text="Действий с вашей стороны не требуется — мы сообщим об отгрузке.",
+            tone="success",
+        ),
+        banner_if_paid=Banner(
+            required=False,
+            title="Оплата получена",
+            text="Спасибо! Мы получили оплату и обрабатываем заказ дальше.",
+            tone="success",
+        ),
+    ),
+]
+
+STATES_BY_CODE: dict[str, State] = {state.code: state for state in STATES}
 
 
 @dataclass
@@ -64,27 +150,39 @@ class BuyerAction:
     tone: str = "info"  # info | warning | success
 
 
+def get_state(status: str) -> State:
+    """Этап по коду статуса; неизвестный код трактуется как первый этап."""
+    return STATES_BY_CODE.get(status, STATES[0])
+
+
+def resolve_banner(state: State, *, paid: bool, pending_count: int) -> Banner:
+    """Плашка для состояния с учётом незавершённого подбора и факта оплаты."""
+    if pending_count and state.banner_if_pending is not None:
+        return state.banner_if_pending
+    if paid and state.banner_if_paid is not None:
+        return state.banner_if_paid
+    return state.banner
+
+
 def build_steps(current_status: str) -> list[dict[str, str]]:
     """Статусная лента: пройденные этапы, текущий и будущие."""
-    try:
-        current_index = STATUS_SEQUENCE.index(current_status)
-    except ValueError:
-        current_index = 0
+    current_code = get_state(current_status).code
+    current_index = next(index for index, state in enumerate(STATES) if state.code == current_code)
 
     steps = []
-    for index, code in enumerate(STATUS_SEQUENCE):
+    for index, state in enumerate(STATES):
         if index < current_index:
-            state = "done"
+            step_state = "done"
         elif index == current_index:
-            state = "current"
+            step_state = "current"
         else:
-            state = "upcoming"
+            step_state = "upcoming"
         steps.append(
             {
-                "code": code,
-                "label": ProcessingStatus(code).label,
-                "state": state,
-                "short": STATUS_INFO[code]["short"],
+                "code": state.code,
+                "label": state.label,
+                "state": step_state,
+                "short": state.short,
             }
         )
     return steps
@@ -97,63 +195,20 @@ def build_buyer_action(
     pending_count: int,
 ) -> BuyerAction:
     """Что требуется от покупателя в текущем состоянии."""
-    paid = payment_status == PaymentStatus.PAID
-
-    if status == ProcessingStatus.READY_FOR_SHIPPING:
-        if paid:
-            return BuyerAction(
-                required=False,
-                title="Оплата получена",
-                text="Спасибо! Мы получили оплату и обрабатываем заказ дальше.",
-                tone="success",
-            )
-        return BuyerAction(
-            required=False,
-            title="Заказ готов к отгрузке",
-            text="Действий с вашей стороны не требуется — мы сообщим об отгрузке.",
-            tone="success",
-        )
-
-    if status in (ProcessingStatus.INVOICED, ProcessingStatus.AWAITING_PAYMENT):
-        if paid:
-            return BuyerAction(
-                required=False,
-                title="Действий с вашей стороны не требуется",
-                text=(
-                    "Оплата по счёту отражена в карточке заявки. "
-                    "После подтверждения заказ перейдёт в «Готово к отгрузке»."
-                ),
-                tone="info",
-            )
-        invoice = getattr(application, "invoice", None)
-        invoice_part = f" № {invoice.number}" if invoice is not None else ""
-        return BuyerAction(
-            required=True,
-            title="Требуется действие: проверьте и оплатите счёт",
-            text=(
-                f"Счёт{invoice_part} сформирован. Проверьте состав заявки и скачайте счёт PDF, "
-                "затем оплатите его по реквизитам."
-            ),
-            cta="Скачать счёт PDF",
-            tone="warning",
-        )
-
-    if status == ProcessingStatus.MATCHING and pending_count:
-        return BuyerAction(
-            required=False,
-            title="Действий с вашей стороны не требуется",
-            text=(
-                "Одна из позиций ещё подбирается у поставщиков. Мы сформируем счёт, "
-                "как только подбор завершится."
-            ),
-            tone="info",
-        )
-
+    state = get_state(status)
+    banner = resolve_banner(
+        state,
+        paid=payment_status == PaymentStatus.PAID,
+        pending_count=pending_count,
+    )
+    invoice = getattr(application, "invoice", None)
+    invoice_part = f" № {invoice.number}" if invoice is not None else ""
     return BuyerAction(
-        required=False,
-        title="Действий с вашей стороны не требуется",
-        text="Мы обрабатываем заявку и сообщим, когда потребуется ваше участие.",
-        tone="info",
+        required=banner.required,
+        title=banner.title,
+        text=banner.text.format(invoice_part=invoice_part),
+        cta=banner.cta,
+        tone=banner.tone,
     )
 
 
@@ -185,6 +240,7 @@ def build_application_context(
 
     total = sum((item.subtotal for item in evaluated_items), Decimal("0")).quantize(Decimal("0.01"))
 
+    state = get_state(effective_status)
     steps = build_steps(effective_status)
     # Для каждой ссылки демо-переключателя сохраняем второй параметр.
     status_links = [
@@ -219,8 +275,8 @@ def build_application_context(
         "items_count": len(items),
         "total": total,
         "status": effective_status,
-        "status_label": ProcessingStatus(effective_status).label,
-        "status_info": STATUS_INFO[effective_status],
+        "status_label": state.label,
+        "status_info": state,
         "payment_status": effective_payment,
         "payment_label": PaymentStatus(effective_payment).label,
         "steps": steps,
