@@ -188,46 +188,62 @@ docker compose exec web python manage.py load_demo --reset   # пересозд�
   сигнатура `%PDF-`), мобильный viewport (карточки позиций, отсутствие горизонтального скролла,
   свёрнутая демо-панель).
 
-## Публикация на хостинге
+## Публикация на VPS
 
-Ниже — воспроизводимые шаги. Само размещение требует доступа к выбранному хостингу (аккаунт
-и деплой выполняет владелец репозитория).
+Ниже — воспроизводимые шаги для развёртывания на собственном VPS. Само размещение требует
+доступа к серверу (его настраивает владелец репозитория).
 
-### Вариант A. Railway (PaaS, Docker)
+### Требования к VPS
 
-1. Запушьте репозиторий в GitHub:
+- **ОС:** Ubuntu 22.04/24.04 LTS или Debian 12+ (amd64).
+- **Ресурсы:** минимум 1 vCPU / 1 ГБ RAM / 10 ГБ диска; рекомендуется 2 ГБ RAM
+  (сборка Docker-образа и PostgreSQL).
+- **ПО:** Docker Engine + Docker Compose v2 (`docker compose`), `make`, `git`, `curl`.
+- **Сеть:** открыты входящие порты 80 и 443 (для reverse proxy с HTTPS) либо `APP_PORT`
+  (по умолчанию 8000), если публикуете без прокси.
+- **Домен:** A-запись, указывающая на IP сервера (нужна для HTTPS-сертификата Let’s Encrypt).
+
+Установка Docker, Compose, `make` и `git` на Ubuntu/Debian:
+
+```bash
+# Docker Engine + Compose plugin
+curl -fsSL https://get.docker.com | sh
+sudo usermod -aG docker "$USER"   # затем перелогиньтесь, чтобы получить права на docker
+
+# make, git, curl
+sudo apt-get update && sudo apt-get install -y make git curl
+
+# Проверка
+docker --version && docker compose version && make --version
+
+# Файрвол (если используется ufw)
+sudo ufw allow 80,443/tcp
+```
+
+### Шаги публикации
+
+1. Склонируйте репозиторий на сервер:
    ```bash
-   git init && git add . && git commit -m "Кабинет покупателя: Django-прототип"
-   git remote add origin git@github.com:<owner>/<repo>.git
-   git push -u origin main
+   git clone <url-репозитория> cabinet && cd cabinet
    ```
-2. В Railway: **New Project → Deploy from GitHub repo** → выберите репозиторий. Railway соберёт
-   приложение по `Dockerfile` (entrypoint сам применит миграции, загрузит демо-данные и
-   запустит Gunicorn на `$PORT`).
-3. Добавьте **PostgreSQL** (New → Database → Add PostgreSQL). Скопируйте параметры подключения
-   в переменные сервиса приложения:
-   `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`.
-   (Если билд/деплой идёт из compose-файла, задайте `APP_PORT=8000`; Railway передаёт свой
-   публичный порт в `PORT`, entrypoint учитывает его автоматически.)
-4. Задайте переменные окружения приложения:
-   - `DJANGO_DEBUG=0`
-   - `DJANGO_SECRET_KEY=<длинная случайная строка>`
-   - `DJANGO_ALLOWED_HOSTS=<ваш-домен>.up.railway.app`
-   - `CSRF_TRUSTED_ORIGINS=https://<ваш-домен>.up.railway.app`
-   - `ADMIN_URL=<случайный-сегмент>/`
-   - `LOAD_DEMO_DATA=1`
-5. В **Settings → Networking → Generate Domain** получите HTTPS-ссылку вида
-   `https://<name>.up.railway.app` — она открывается без входа в аккаунт.
+2. Создайте `.env` из `.env.example` и задайте продакшен-значения:
+   `APP_ENV=prod`, `DJANGO_DEBUG=0`, `DJANGO_SECRET_KEY=<длинная случайная строка>`,
+   `DJANGO_ALLOWED_HOSTS=<домен>`, `CSRF_TRUSTED_ORIGINS=https://<домен>`,
+   свой случайный `ADMIN_URL`, надёжный `DB_PASSWORD` (и `DB_USER`/`DB_NAME`, если меняете).
+3. `make up` — соберёт образ, поднимет `web` и PostgreSQL и дождётся healthcheck.
+   Миграции, демо-данные и `collectstatic` применяются в `entrypoint.sh` автоматически.
+4. Поставьте reverse proxy (nginx или Caddy) с Let’s Encrypt, проксирующий на
+   `http://127.0.0.1:8000` (или `http://127.0.0.1:${APP_PORT}`). Пример для Caddy:
 
-### Вариант B. VPS с Docker Compose
+   ```caddyfile
+   <домен> {
+       reverse_proxy 127.0.0.1:8000
+   }
+   ```
 
-1. На сервере: установите Docker + Compose, склонируйте репозиторий.
-2. Создайте `.env` из `.env.example` и задайте `APP_ENV=prod`, `DJANGO_DEBUG=0`,
-   `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS=<домен>`,
-   `CSRF_TRUSTED_ORIGINS=https://<домен>`, свой `ADMIN_URL`, пароль БД.
-3. `make up` — стек поднимется, на 80/443 поставьте reverse proxy (nginx/Caddy) с Let’s Encrypt
-   на `http://127.0.0.1:8000`.
-4. `make restart` безопасен: миграции применяются, демо-данные не дублируются.
+5. Проверьте: `make ps` — контейнеры `healthy`, `curl -f http://127.0.0.1:8000/healthz/` → `{"status": "ok"}`.
+   `make restart` безопасен: миграции применяются идемпотентно, демо-данные не дублируются.
+6. Логи: `make logs`. Остановить: `make down` (volume БД сохраняется).
 
 ## Ограничения прототипа
 
