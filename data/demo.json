@@ -1,0 +1,203 @@
+{
+  "customer": {
+    "name": "ООО «Вектор-Строй»",
+    "inn": "7712345678",
+    "kpp": "771201001",
+    "ogrn": "1157746000000",
+    "legal_address": "127018, г. Москва, ул. Полковая, д. 3, стр. 1, офис 405",
+    "contact_name": "Ирина Соколова",
+    "contact_email": "sokolova@vector-stroy.example",
+    "contact_phone": "+7 (495) 765-43-21",
+    "bank_name": "ПАО «Сбербанк России», г. Москва",
+    "bik": "044525225",
+    "checking_account": "40702810138000054321",
+    "correspondent_account": "30101810400000000225"
+  },
+  "application": {
+    "number": "ЗК-1042",
+    "created_at": "2026-12-19T10:30:00+03:00",
+    "status": "invoiced",
+    "payment_status": "unpaid",
+    "manager_name": "Алексей Кузнецов",
+    "manager_phone": "+7 (495) 123-45-67, доб. 214",
+    "manager_email": "kuznetsov@snabpro.example",
+    "invoice": {
+      "number": "СЧ-1042",
+      "issued_at": "2026-12-22",
+      "total": "131786.00"
+    },
+    "status_history": [
+      {
+        "status": "received",
+        "payment_status": "unpaid",
+        "at": "2026-12-19T10:30:00+03:00",
+        "comment": "Заявка поступила из личного кабинета"
+      },
+      {
+        "status": "matching",
+        "payment_status": "unpaid",
+        "at": "2026-12-19T15:05:00+03:00",
+        "comment": "Менеджер приступил к подбору товаров"
+      },
+      {
+        "status": "invoiced",
+        "payment_status": "unpaid",
+        "at": "2026-12-22T09:15:00+03:00",
+        "comment": "Сформирован счёт № СЧ-1042"
+      }
+    ],
+    "items": [
+      {
+        "position": 1,
+        "customer_name": "Бумага офисная А4, 80 г/м², 500 листов, белая",
+        "quantity": 40,
+        "unit": "пачка",
+        "offer": {
+          "supplier_name": "ООО «КанцОпт»",
+          "product_name": "Бумага для офисной техники SvetoCopy Classic A4, 80 г/м², 500 л.",
+          "sku": "SV-1040",
+          "unit_price": "325.00",
+          "unit": "пачка",
+          "shipment_term": "2–4 рабочих дня",
+          "shipment_date": "2026-12-24",
+          "in_stock": true
+        }
+      },
+      {
+        "position": 2,
+        "customer_name": "Картридж лазерный HP 106A (W1106A), чёрный",
+        "quantity": 6,
+        "unit": "шт",
+        "offer": {
+          "supplier_name": "ООО «ТехСнаб»",
+          "product_name": "Картридж лазерный LaserJet 106A / W1106A, чёрный",
+          "sku": "HP-W1106A",
+          "unit_price": "4590.00",
+          "unit": "шт",
+          "shipment_term": "3–5 рабочих дней",
+          "shipment_date": "2026-12-25",
+          "in_stock": true
+        }
+      },
+      {
+        "position": 3,
+        "customer_name": "Кресло офисное «Метта», ткань, тёмно-серый",
+        "quantity": 4,
+        "unit": "шт",
+        "offer": {
+          "supplier_name": "ООО «ОфисМебель»",
+          "product_name": "Кресло офисное Metta Comfort, ткань, д/с серый",
+          "sku": "MT-C300",
+          "unit_price": "8990.00",
+          "unit": "шт",
+          "shipment_term": "5–7 рабочих дней",
+          "shipment_date": "2026-12-29",
+          "in_stock": true
+        }
+      },
+      {
+        "position": 4,
+        "customer_name": "Файл-регистратор 75 мм, чёрный",
+        "quantity": 50,
+        "unit": "шт",
+        "offer": {
+          "supplier_name": "ООО «КанцОпт»",
+          "product_name": "Папка-регистратор 75 мм, чёрная",
+          "sku": "EK-75B",
+          "unit_price": "189.00",
+          "unit": "шт",
+          "shipment_term": "2–4 рабочих дня",
+          "shipment_date": "2026-12-24",
+          "in_stock": true
+        }
+      },
+      {
+        "position": 5,
+        "customer_name": "Конверт С4, 90 г/м², 100 шт в упаковке",
+        "quantity": 20,
+        "unit": "упаковка",
+        "offer": {
+          "supplier_name": "ООО «КанцОпт»",
+          "product_name": "Конверты С4, 90 г/м², 100 шт.",
+          "sku": "E-100C4",
+          "unit_price": "415.00",
+          "unit": "упаковка",
+          "shipment_term": "2–4 рабочих дня",
+          "shipment_date": "2026-12-24",
+          "in_stock": true
+        }
+      },
+      {
+        "position": 6,
+        "customer_name": "Скотч упаковочный 48 мм × 66 м, прозрачный",
+        "quantity": 30,
+        "unit": "шт",
+        "offer": {
+          "supplier_name": "ООО «УпакСервис»",
+          "product_name": "Лента клеевая упаковочная 48 мм × 66 м, прозрачная",
+          "sku": "US-4866",
+          "unit_price": "79.00",
+          "unit": "шт",
+          "shipment_term": "1–3 рабочих дня",
+          "shipment_date": "2026-12-23",
+          "in_stock": true
+        }
+      },
+      {
+        "position": 7,
+        "customer_name": "Тонер-картридж Brother TN-219BK, чёрный",
+        "quantity": 3,
+        "unit": "шт",
+        "offer": {
+          "supplier_name": "ООО «ТехСнаб»",
+          "product_name": "Картридж лазерный Brother TN-219BK, чёрный",
+          "sku": "BR-TN219",
+          "unit_price": "5290.00",
+          "unit": "шт",
+          "shipment_term": "3–5 рабочих дней",
+          "shipment_date": "2026-12-25",
+          "in_stock": true
+        }
+      },
+      {
+        "position": 8,
+        "customer_name": "Лампа светодиодная 18 Вт, 4200K, цоколь E27",
+        "quantity": 8,
+        "unit": "упаковка",
+        "offer": {
+          "supplier_name": "ООО «ЭлектроМир»",
+          "product_name": "Лампа LED 18 Вт, 4200K, E27, 10 шт в упаковке",
+          "sku": "EM-LED18",
+          "unit_price": "765.00",
+          "unit": "упаковка",
+          "shipment_term": "2–4 рабочих дня",
+          "shipment_date": "2026-12-24",
+          "in_stock": true
+        }
+      },
+      {
+        "position": 9,
+        "customer_name": "Степлер офисный металлический №24/6",
+        "quantity": 12,
+        "unit": "шт",
+        "offer": {
+          "supplier_name": "ООО «КанцОпт»",
+          "product_name": "Степлер металлический Attache E24, 24/6, чёрный",
+          "sku": "AT-E24",
+          "unit_price": "1098.00",
+          "unit": "шт",
+          "shipment_term": "2–4 рабочих дня",
+          "shipment_date": "2026-12-24",
+          "in_stock": true
+        }
+      },
+      {
+        "position": 10,
+        "customer_name": "Стеллаж металлический 4 полки, 1800×900×400 мм",
+        "quantity": 2,
+        "unit": "шт",
+        "offer": null
+      }
+    ]
+  }
+}

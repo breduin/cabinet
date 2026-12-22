@@ -1,0 +1,13 @@
+.git
+.gitignore
+.dockerignore
+.env
+.venv
+venv
+__pycache__
+*.pyc
+.pytest_cache
+.workai
+e2e
+staticfiles
+README.md

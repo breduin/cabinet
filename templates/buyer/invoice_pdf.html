@@ -1,0 +1,213 @@
+{% load formatting %}<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Счёт № {{ invoice.number }} от {{ invoice.issued_at|date:"d.m.Y" }}</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 14mm 12mm 16mm;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'DejaVu Sans', Arial, sans-serif;
+      color: #001a34;
+      font-size: 9.5pt;
+      line-height: 1.4;
+      margin: 0;
+    }
+    .doc-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 20px;
+      border-bottom: 2px solid #005bff;
+      padding-bottom: 10px;
+      margin-bottom: 14px;
+    }
+    .seller-name {
+      font-size: 12pt;
+      font-weight: bold;
+      margin-bottom: 3px;
+    }
+    .muted { color: #5f6c7b; font-size: 8.5pt; }
+    .doc-title { text-align: right; }
+    .doc-title h1 {
+      font-size: 15pt;
+      margin: 0 0 4px;
+      color: #001a34;
+    }
+    .doc-title .date { font-size: 9.5pt; color: #5f6c7b; }
+    .parties {
+      display: flex;
+      gap: 16px;
+      margin-bottom: 14px;
+    }
+    .party {
+      flex: 1;
+      border: 1px solid #dfe5ee;
+      border-radius: 8px;
+      padding: 9px 11px;
+      font-size: 8.8pt;
+    }
+    .party__label {
+      font-size: 7.5pt;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #5f6c7b;
+      font-weight: bold;
+      margin-bottom: 4px;
+    }
+    table.items {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 10px;
+    }
+    table.items th {
+      background: #f2f3f5;
+      font-size: 7.8pt;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: #5f6c7b;
+      text-align: left;
+      padding: 7px 6px;
+      border-bottom: 1px solid #dfe5ee;
+    }
+    table.items td {
+      padding: 7px 6px;
+      border-bottom: 1px solid #eef1f5;
+      vertical-align: top;
+      font-size: 8.8pt;
+    }
+    table.items .num { text-align: right; white-space: nowrap; }
+    table.items .position { width: 26px; color: #5f6c7b; }
+    .sub {
+      color: #5f6c7b;
+      font-size: 7.8pt;
+      margin-top: 2px;
+    }
+    .note {
+      font-size: 8pt;
+      color: #8a6d1f;
+      background: #fff7e6;
+      border-radius: 6px;
+      padding: 7px 9px;
+      margin: 8px 0 12px;
+    }
+    .total-row {
+      text-align: right;
+      font-size: 12pt;
+      font-weight: bold;
+      padding: 8px 0;
+      border-top: 2px solid #001a34;
+      margin-bottom: 16px;
+    }
+    .signature {
+      display: flex;
+      justify-content: space-between;
+      gap: 24px;
+      font-size: 8.8pt;
+      color: #5f6c7b;
+      margin-top: 28px;
+    }
+    .signature__line {
+      flex: 1;
+      border-bottom: 1px solid #001a34;
+      height: 22px;
+    }
+    .footer {
+      margin-top: 24px;
+      padding-top: 8px;
+      border-top: 1px solid #dfe5ee;
+      font-size: 7.5pt;
+      color: #8b97a6;
+    }
+  </style>
+</head>
+<body>
+  <div class="doc-head">
+    <div>
+      <div class="seller-name">{{ seller.name }}</div>
+      <div class="muted">ИНН {{ seller.inn }} · КПП {{ seller.kpp }}{% if seller.ogrn %} · ОГРН {{ seller.ogrn }}{% endif %}</div>
+      <div class="muted">{{ seller.address }}</div>
+      <div class="muted">{{ seller.phone }} · {{ seller.email }}</div>
+    </div>
+    <div class="doc-title">
+      <h1>Счёт на оплату № {{ invoice.number }}</h1>
+      <div class="date">от {{ invoice.issued_at|date:"d.m.Y" }}</div>
+    </div>
+  </div>
+
+  <div class="parties">
+    <div class="party">
+      <div class="party__label">Поставщик</div>
+      <div><strong>{{ seller.name }}</strong></div>
+      <div>ИНН {{ seller.inn }}, КПП {{ seller.kpp }}</div>
+      <div>{{ seller.address }}</div>
+      <div>Р/с {{ seller.account }} в {{ seller.bank_name }}, БИК {{ seller.bik }}, к/с {{ seller.corr_account }}</div>
+    </div>
+    <div class="party">
+      <div class="party__label">Покупатель (плательщик)</div>
+      <div><strong>{{ customer.name }}</strong></div>
+      <div>ИНН {{ customer.inn }}{% if customer.kpp %}, КПП {{ customer.kpp }}{% endif %}{% if customer.ogrn %}, ОГРН {{ customer.ogrn }}{% endif %}</div>
+      <div>{{ customer.legal_address }}</div>
+      {% if customer.checking_account %}
+      <div>Р/с {{ customer.checking_account }}{% if customer.bank_name %} в {{ customer.bank_name }}{% endif %}{% if customer.bik %}, БИК {{ customer.bik }}{% endif %}</div>
+      {% endif %}
+      <div>Заявка № {{ application.number }} от {{ application.created_at|date:"d.m.Y" }}</div>
+    </div>
+  </div>
+
+  <table class="items">
+    <thead>
+      <tr>
+        <th class="position">№</th>
+        <th>Наименование товара</th>
+        <th class="num">Кол-во</th>
+        <th class="num">Цена, ₽</th>
+        <th class="num">Сумма, ₽</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in items %}
+        <tr>
+          <td class="position">{{ item.position }}</td>
+          <td>
+            {{ item.offer.product_name }}
+            <div class="sub">Позиция заявки: {{ item.customer_name }}{% if item.offer.sku %} · арт. {{ item.offer.sku }}{% endif %} · поставщик: {{ item.offer.supplier_name }}{% if item.offer.shipment_term %} · отгрузка: {{ item.offer.shipment_term }}{% endif %}</div>
+          </td>
+          <td class="num">{{ item.quantity|qty }} {{ item.unit }}</td>
+          <td class="num">{{ item.offer.unit_price|money2 }}</td>
+          <td class="num">{{ item.subtotal|money2 }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {% if pending_items %}
+    <div class="note">
+      В счёт включены только позиции с подобранным товаром ({{ evaluated_count }} из {{ items_count }}).
+      Позиция{% if pending_items|length > 1 %}и{% endif %}
+      {% for pending in pending_items %}«{{ pending.customer_name }}»{% if not forloop.last %}, {% endif %}{% endfor %}
+      {% if pending_items|length > 1 %}пока подбираются и будут добавлены{% else %}пока подбирается и будет добавлена{% endif %}
+      в счёт после выбора поставщика. Итог может измениться.
+    </div>
+  {% endif %}
+
+  <div class="total-row">Итого к оплате: {{ total|money2 }} ₽</div>
+
+  <div class="signature">
+    <div style="flex: 1;">
+      <div>Руководитель</div>
+      <div class="signature__line"></div>
+    </div>
+    <div style="flex: 1;">
+      <div>Главный бухгалтер</div>
+      <div class="signature__line"></div>
+    </div>
+  </div>
+
+  <div class="footer">
+    Документ сформирован автоматически в кабинете покупателя. Учебный прототип — данные демонстрационные.
+  </div>
+</body>
+</html>

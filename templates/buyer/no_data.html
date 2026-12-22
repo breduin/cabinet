@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+
+{% block title %}Нет данных — Кабинет покупателя{% endblock %}
+
+{% block content %}
+<div class="empty-state">
+  <h1 class="page-title">Заявка не найдена</h1>
+  <p class="page-subtitle">
+    В базе пока нет заявок. Загрузите учебные данные командой
+    <code>python manage.py load_demo</code> (или <code>make load-demo</code>).
+  </p>
+</div>
+{% endblock %}
